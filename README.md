@@ -37,8 +37,8 @@ Wszystko obsługujesz rolką w kierownicy: **przytrzymanie** na zakładce NAV ot
 
 | | Przetestowane | Do sprawdzenia przez testerów |
 |---|---|---|
-| **Auto** | Audi A6 C7 FL 2015 | A7 C7, A6 C7 przedlift |
-| **MMI** | MHI2_ER_AU57x, oprogramowanie K3663 | inne wersje MHI2 |
+| **Auto** | Audi A6 C7 FL | |
+| **MMI** | MHI2_ER_AU57x, oprogramowanie K3663 | |
 | **Silnik** | 3.0 TDI CRTD | 2.0 TDI, silniki benzynowe |
 | **Skrzynia** | S tronic 0B5 | skrzynia manualna, inne automaty |
 
