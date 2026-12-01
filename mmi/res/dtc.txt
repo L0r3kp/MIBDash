@@ -1,0 +1,194 @@
+# Opisy kodów błędów (SAE J2012 / ISO 15031-6, kody ogólne). Format: KOD;polski;English
+# Kody producenta (P1xxx, P2xxx VAG itd.) mają inne znaczenie w każdym aucie - opis w VCDS.
+P0001;Regulator ilości paliwa - obwód sterowania;Fuel volume regulator control circuit
+P0002;Regulator ilości paliwa - zakres/działanie;Fuel volume regulator control circuit range/performance
+P0003;Regulator ilości paliwa - sygnał za niski;Fuel volume regulator control circuit low
+P0004;Regulator ilości paliwa - sygnał za wysoki;Fuel volume regulator control circuit high
+P0016;Położenie wału korbowego / wałka rozrządu - niezgodność;Crankshaft / camshaft position correlation
+P0045;Turbosprężarka - obwód zaworu regulacji ciśnienia;Turbocharger boost control solenoid circuit
+P0046;Turbosprężarka - zawór regulacji ciśnienia, zakres/działanie;Turbocharger boost control circuit range/performance
+P0047;Turbosprężarka - zawór regulacji ciśnienia, sygnał za niski;Turbocharger boost control circuit low
+P0048;Turbosprężarka - zawór regulacji ciśnienia, sygnał za wysoki;Turbocharger boost control circuit high
+P0069;Ciśnienie w kolektorze ssącym / barometryczne - niezgodność;MAP / barometric pressure correlation
+P0087;Ciśnienie paliwa w szynie za niskie;Fuel rail / system pressure too low
+P0088;Ciśnienie paliwa w szynie za wysokie;Fuel rail / system pressure too high
+P0089;Regulator ciśnienia paliwa - działanie;Fuel pressure regulator performance
+P0090;Regulator ciśnienia paliwa - obwód sterowania;Fuel pressure regulator control circuit
+P0091;Regulator ciśnienia paliwa - sygnał za niski;Fuel pressure regulator control circuit low
+P0092;Regulator ciśnienia paliwa - sygnał za wysoki;Fuel pressure regulator control circuit high
+P0093;Wykryty wyciek w układzie paliwowym (duży);Fuel system leak detected - large leak
+P0100;Przepływomierz powietrza - obwód;Mass air flow circuit
+P0101;Przepływomierz powietrza - zakres/działanie;Mass air flow circuit range/performance
+P0102;Przepływomierz powietrza - sygnał za niski;Mass air flow circuit low
+P0103;Przepływomierz powietrza - sygnał za wysoki;Mass air flow circuit high
+P0105;Czujnik ciśnienia w kolektorze ssącym - obwód;MAP / barometric pressure circuit
+P0106;Czujnik ciśnienia w kolektorze ssącym - zakres/działanie;MAP / barometric pressure circuit range/performance
+P0107;Czujnik ciśnienia w kolektorze ssącym - sygnał za niski;MAP / barometric pressure circuit low
+P0108;Czujnik ciśnienia w kolektorze ssącym - sygnał za wysoki;MAP / barometric pressure circuit high
+P0110;Czujnik temperatury powietrza dolotowego - obwód;Intake air temperature sensor circuit
+P0111;Czujnik temperatury powietrza dolotowego - zakres/działanie;Intake air temperature sensor range/performance
+P0112;Czujnik temperatury powietrza dolotowego - sygnał za niski;Intake air temperature sensor circuit low
+P0113;Czujnik temperatury powietrza dolotowego - sygnał za wysoki;Intake air temperature sensor circuit high
+P0115;Czujnik temperatury płynu chłodzącego - obwód;Engine coolant temperature sensor circuit
+P0116;Czujnik temperatury płynu chłodzącego - zakres/działanie;Engine coolant temperature sensor range/performance
+P0117;Czujnik temperatury płynu chłodzącego - sygnał za niski;Engine coolant temperature sensor circuit low
+P0118;Czujnik temperatury płynu chłodzącego - sygnał za wysoki;Engine coolant temperature sensor circuit high
+P0128;Termostat - temperatura płynu poniżej temperatury regulacji;Coolant thermostat - coolant temperature below regulating temperature
+P0130;Sonda lambda (bank 1, czujnik 1) - obwód;O2 sensor circuit (bank 1 sensor 1)
+P0135;Sonda lambda (bank 1, czujnik 1) - obwód grzałki;O2 sensor heater circuit (bank 1 sensor 1)
+P0170;Korekta dawki paliwa (bank 1);Fuel trim (bank 1)
+P0180;Czujnik temperatury paliwa - obwód;Fuel temperature sensor A circuit
+P0181;Czujnik temperatury paliwa - zakres/działanie;Fuel temperature sensor A range/performance
+P0182;Czujnik temperatury paliwa - sygnał za niski;Fuel temperature sensor A circuit low
+P0183;Czujnik temperatury paliwa - sygnał za wysoki;Fuel temperature sensor A circuit high
+P0190;Czujnik ciśnienia paliwa w szynie - obwód;Fuel rail pressure sensor circuit
+P0191;Czujnik ciśnienia paliwa w szynie - zakres/działanie;Fuel rail pressure sensor range/performance
+P0192;Czujnik ciśnienia paliwa w szynie - sygnał za niski;Fuel rail pressure sensor circuit low
+P0193;Czujnik ciśnienia paliwa w szynie - sygnał za wysoki;Fuel rail pressure sensor circuit high
+P0200;Wtryskiwacze - obwód;Injector circuit
+P0201;Wtryskiwacz cylindra 1 - obwód;Injector circuit - cylinder 1
+P0202;Wtryskiwacz cylindra 2 - obwód;Injector circuit - cylinder 2
+P0203;Wtryskiwacz cylindra 3 - obwód;Injector circuit - cylinder 3
+P0204;Wtryskiwacz cylindra 4 - obwód;Injector circuit - cylinder 4
+P0205;Wtryskiwacz cylindra 5 - obwód;Injector circuit - cylinder 5
+P0206;Wtryskiwacz cylindra 6 - obwód;Injector circuit - cylinder 6
+P0234;Turbosprężarka - nadmierne doładowanie;Turbocharger overboost condition
+P0235;Czujnik ciśnienia doładowania - obwód;Turbocharger boost sensor A circuit
+P0236;Czujnik ciśnienia doładowania - zakres/działanie;Turbocharger boost sensor A range/performance
+P0237;Czujnik ciśnienia doładowania - sygnał za niski;Turbocharger boost sensor A circuit low
+P0238;Czujnik ciśnienia doładowania - sygnał za wysoki;Turbocharger boost sensor A circuit high
+P0243;Turbosprężarka - zawór upustowy, obwód;Turbocharger wastegate solenoid A
+P0299;Turbosprężarka - za niskie doładowanie;Turbocharger underboost condition
+P0300;Wykryto wypadanie zapłonów (losowe / wiele cylindrów);Random / multiple cylinder misfire detected
+P0301;Wypadanie zapłonów - cylinder 1;Cylinder 1 misfire detected
+P0302;Wypadanie zapłonów - cylinder 2;Cylinder 2 misfire detected
+P0303;Wypadanie zapłonów - cylinder 3;Cylinder 3 misfire detected
+P0304;Wypadanie zapłonów - cylinder 4;Cylinder 4 misfire detected
+P0305;Wypadanie zapłonów - cylinder 5;Cylinder 5 misfire detected
+P0306;Wypadanie zapłonów - cylinder 6;Cylinder 6 misfire detected
+P0335;Czujnik położenia wału korbowego - obwód;Crankshaft position sensor A circuit
+P0336;Czujnik położenia wału korbowego - zakres/działanie;Crankshaft position sensor A range/performance
+P0340;Czujnik położenia wałka rozrządu - obwód (bank 1);Camshaft position sensor A circuit (bank 1)
+P0341;Czujnik położenia wałka rozrządu - zakres/działanie (bank 1);Camshaft position sensor A range/performance (bank 1)
+P0345;Czujnik położenia wałka rozrządu - obwód (bank 2);Camshaft position sensor A circuit (bank 2)
+P0380;Świece żarowe - obwód A;Glow plug / heater circuit A
+P0381;Kontrolka świec żarowych - obwód;Glow plug / heater indicator circuit
+P0382;Świece żarowe - obwód B;Glow plug / heater circuit B
+P0400;Recyrkulacja spalin (EGR) - przepływ;Exhaust gas recirculation flow
+P0401;Recyrkulacja spalin (EGR) - za mały przepływ;Exhaust gas recirculation flow insufficient detected
+P0402;Recyrkulacja spalin (EGR) - za duży przepływ;Exhaust gas recirculation flow excessive detected
+P0403;Zawór EGR - obwód sterowania;Exhaust gas recirculation control circuit
+P0404;Zawór EGR - zakres/działanie;Exhaust gas recirculation control circuit range/performance
+P0405;Czujnik położenia zaworu EGR - sygnał za niski;EGR sensor A circuit low
+P0406;Czujnik położenia zaworu EGR - sygnał za wysoki;EGR sensor A circuit high
+P0420;Katalizator - sprawność poniżej progu (bank 1);Catalyst system efficiency below threshold (bank 1)
+P0470;Czujnik ciśnienia spalin - obwód;Exhaust pressure sensor circuit
+P0471;Czujnik ciśnienia spalin - zakres/działanie;Exhaust pressure sensor range/performance
+P0472;Czujnik ciśnienia spalin - sygnał za niski;Exhaust pressure sensor low
+P0473;Czujnik ciśnienia spalin - sygnał za wysoki;Exhaust pressure sensor high
+P0480;Wentylator chłodnicy 1 - obwód sterowania;Fan 1 control circuit
+P0484;Wentylator chłodnicy - za duży prąd;Fan circuit over current
+P0500;Czujnik prędkości pojazdu;Vehicle speed sensor A
+P0501;Czujnik prędkości pojazdu - zakres/działanie;Vehicle speed sensor A range/performance
+P0504;Włącznik świateł stop - niezgodność sygnałów A/B;Brake switch A/B correlation
+P0520;Czujnik/włącznik ciśnienia oleju - obwód;Engine oil pressure sensor / switch circuit
+P0521;Czujnik/włącznik ciśnienia oleju - zakres/działanie;Engine oil pressure sensor / switch range/performance
+P0524;Za niskie ciśnienie oleju silnikowego;Engine oil pressure too low
+P0530;Czujnik ciśnienia czynnika klimatyzacji - obwód;A/C refrigerant pressure sensor A circuit
+P0560;Napięcie układu (akumulatora);System voltage
+P0562;Napięcie układu za niskie;System voltage low
+P0563;Napięcie układu za wysokie;System voltage high
+P0571;Włącznik świateł stop - obwód;Brake switch A circuit
+P0600;Błąd komunikacji szeregowej;Serial communication link
+P0601;Moduł sterujący - błąd sumy kontrolnej pamięci;Internal control module memory checksum error
+P0604;Moduł sterujący - błąd pamięci RAM;Internal control module RAM error
+P0605;Moduł sterujący - błąd pamięci ROM;Internal control module ROM error
+P0606;Moduł sterujący - usterka procesora;Control module processor
+P0627;Pompa paliwa - obwód sterowania;Fuel pump A control circuit / open
+P0641;Napięcie odniesienia czujników A - obwód;Sensor reference voltage A circuit / open
+P0651;Napięcie odniesienia czujników B - obwód;Sensor reference voltage B circuit / open
+P0670;Moduł świec żarowych - obwód;Glow plug control module circuit
+P0671;Świeca żarowa cylindra 1 - obwód;Cylinder 1 glow plug circuit
+P0672;Świeca żarowa cylindra 2 - obwód;Cylinder 2 glow plug circuit
+P0673;Świeca żarowa cylindra 3 - obwód;Cylinder 3 glow plug circuit
+P0674;Świeca żarowa cylindra 4 - obwód;Cylinder 4 glow plug circuit
+P0675;Świeca żarowa cylindra 5 - obwód;Cylinder 5 glow plug circuit
+P0676;Świeca żarowa cylindra 6 - obwód;Cylinder 6 glow plug circuit
+P0700;Układ sterowania skrzyni biegów (zapytaj sterownik skrzyni);Transmission control system (MIL request)
+P0705;Czujnik zakresu skrzyni (PRNDL) - obwód;Transmission range sensor A circuit (PRNDL input)
+P0710;Czujnik temperatury oleju skrzyni - obwód;Transmission fluid temperature sensor A circuit
+P0711;Czujnik temperatury oleju skrzyni - zakres/działanie;Transmission fluid temperature sensor A range/performance
+P0715;Czujnik prędkości wejściowej / turbiny - obwód;Input / turbine speed sensor A circuit
+P0720;Czujnik prędkości wyjściowej - obwód;Output speed sensor circuit
+P0730;Nieprawidłowe przełożenie;Incorrect gear ratio
+P0806;Czujnik położenia sprzęgła - zakres/działanie;Clutch position sensor circuit range/performance
+P0900;Siłownik sprzęgła - obwód;Clutch actuator circuit / open
+P2002;Filtr cząstek stałych (DPF) - sprawność poniżej progu (bank 1);Diesel particulate filter efficiency below threshold (bank 1)
+P2015;Czujnik położenia klap kolektora ssącego - zakres/działanie (bank 1);Intake manifold runner position sensor range/performance (bank 1)
+P2031;Czujnik temperatury spalin (bank 1, czujnik 2) - obwód;Exhaust gas temperature sensor circuit (bank 1 sensor 2)
+P2032;Czujnik temperatury spalin (bank 1, czujnik 2) - sygnał za niski;Exhaust gas temperature sensor circuit low (bank 1 sensor 2)
+P2033;Czujnik temperatury spalin (bank 1, czujnik 2) - sygnał za wysoki;Exhaust gas temperature sensor circuit high (bank 1 sensor 2)
+P2080;Czujnik temperatury spalin (bank 1, czujnik 1) - zakres/działanie;Exhaust gas temperature sensor range/performance (bank 1 sensor 1)
+P2084;Czujnik temperatury spalin (bank 1, czujnik 2) - zakres/działanie;Exhaust gas temperature sensor range/performance (bank 1 sensor 2)
+P2100;Silnik przepustnicy - obwód sterowania;Throttle actuator A control motor circuit / open
+P2135;Czujniki położenia przepustnicy/pedału - niezgodność A/B;Throttle / pedal position sensor A/B voltage correlation
+P2138;Czujniki położenia pedału gazu - niezgodność D/E;Throttle / pedal position sensor D/E voltage correlation
+P2146;Wtryskiwacze grupy A - obwód zasilania;Fuel injector group A supply voltage circuit / open
+P2149;Wtryskiwacze grupy B - obwód zasilania;Fuel injector group B supply voltage circuit / open
+P2196;Sonda lambda (bank 1, czujnik 1) - sygnał zbyt bogaty;O2 sensor signal biased / stuck rich (bank 1 sensor 1)
+P2263;Układ doładowania - działanie;Turbocharger / supercharger boost system performance
+P2279;Nieszczelność w układzie dolotowym;Intake air system leak
+P2293;Regulator ciśnienia paliwa 2 - działanie;Fuel pressure regulator B performance
+P2294;Regulator ciśnienia paliwa 2 - obwód sterowania;Fuel pressure regulator B control circuit
+P2425;Zawór chłodzenia EGR - obwód sterowania;EGR cooling valve control circuit / open
+P2452;Czujnik ciśnienia różnicowego DPF - obwód;Diesel particulate filter pressure sensor A circuit
+P2453;Czujnik ciśnienia różnicowego DPF - zakres/działanie;Diesel particulate filter pressure sensor A range/performance
+P2454;Czujnik ciśnienia różnicowego DPF - sygnał za niski;Diesel particulate filter pressure sensor A circuit low
+P2455;Czujnik ciśnienia różnicowego DPF - sygnał za wysoki;Diesel particulate filter pressure sensor A circuit high
+P2457;Chłodzenie spalin EGR - działanie;Exhaust gas recirculation cooling system performance
+P2458;Filtr cząstek stałych - czas regeneracji;Diesel particulate filter regeneration duration
+P2459;Filtr cząstek stałych - za częsta regeneracja;Diesel particulate filter regeneration frequency
+P2463;Filtr cząstek stałych - nagromadzenie sadzy;Diesel particulate filter restriction - soot accumulation
+P2563;Czujnik położenia sterowania turbiny - zakres/działanie;Turbocharger boost control position sensor A range/performance
+P2564;Czujnik położenia sterowania turbiny - sygnał za niski;Turbocharger boost control position sensor A circuit low
+P2565;Czujnik położenia sterowania turbiny - sygnał za wysoki;Turbocharger boost control position sensor A circuit high
+P242F;Filtr cząstek stałych - nagromadzenie popiołu;Diesel particulate filter restriction - ash accumulation
+P244A;Filtr cząstek stałych - za mała różnica ciśnień (bank 1);Diesel particulate filter differential pressure too low (bank 1)
+P244B;Filtr cząstek stałych - za duża różnica ciśnień (bank 1);Diesel particulate filter differential pressure too high (bank 1)
+P246C;Filtr cząstek stałych zatkany - wymuszone ograniczenie mocy;Diesel particulate filter restriction - forced limited power
+P20E8;Ciśnienie AdBlue za niskie;Reductant pressure too low
+P20EE;Katalizator SCR - sprawność poniżej progu (bank 1);SCR NOx catalyst efficiency below threshold (bank 1)
+P203F;Za niski poziom AdBlue;Reductant level too low
+P2047;Wtryskiwacz AdBlue - obwód;Reductant injector circuit / open (bank 1 unit 1)
+P20B9;Grzałka AdBlue - obwód;Reductant heater A control circuit / open
+P2200;Czujnik NOx (bank 1) - obwód;NOx sensor circuit (bank 1)
+P0442;Układ odparowania paliwa - mały wyciek;EVAP system small leak detected
+P0455;Układ odparowania paliwa - duży wyciek;EVAP system large leak detected
+U0001;Szybka magistrala CAN - komunikacja;High speed CAN communication bus
+U0002;Szybka magistrala CAN - działanie;High speed CAN communication bus performance
+U0100;Brak komunikacji ze sterownikiem silnika;Lost communication with ECM / PCM A
+U0101;Brak komunikacji ze sterownikiem skrzyni;Lost communication with TCM
+U0103;Brak komunikacji z modułem zmiany biegów;Lost communication with gear shift control module A
+U0121;Brak komunikacji z ABS;Lost communication with anti-lock brake system (ABS) control module
+U0126;Brak komunikacji z czujnikiem kąta skrętu;Lost communication with steering angle sensor module
+U0140;Brak komunikacji z modułem nadwozia;Lost communication with body control module
+U0151;Brak komunikacji z modułem poduszek;Lost communication with restraints control module
+U0155;Brak komunikacji z zestawem wskaźników;Lost communication with instrument panel cluster (IPC)
+U0164;Brak komunikacji z modułem klimatyzacji;Lost communication with HVAC control module
+U0184;Brak komunikacji z radiem;Lost communication with radio
+U0300;Niezgodność wersji oprogramowania modułów;Internal control module software incompatibility
+U0401;Nieprawidłowe dane ze sterownika silnika;Invalid data received from ECM / PCM A
+U0402;Nieprawidłowe dane ze sterownika skrzyni;Invalid data received from TCM
+U0415;Nieprawidłowe dane z ABS;Invalid data received from anti-lock brake system (ABS) control module
+U1113;Funkcja ograniczona - odebrano wartość zastępczą;Function limitation due to received substitute value
+B0001;Poduszka kierowcy - stopień 1, obwód;Driver frontal stage 1 deployment control
+B0002;Poduszka kierowcy - stopień 2, obwód;Driver frontal stage 2 deployment control
+B0010;Poduszka pasażera - stopień 1, obwód;Passenger frontal stage 1 deployment control
+B0011;Poduszka pasażera - stopień 2, obwód;Passenger frontal stage 2 deployment control
+B0020;Poduszka boczna lewa - obwód;Left side airbag deployment control
+B0028;Poduszka boczna prawa - obwód;Right side airbag deployment control
+P20E9;Ciśnienie AdBlue (czynnika redukującego) za wysokie;Reductant pressure too high
+P204B;Czujnik ciśnienia AdBlue - niewiarygodny sygnał;Reductant pressure sensor circuit range/performance
+P208E;Wtryskiwacz AdBlue - zablokowany w pozycji zamkniętej;Reductant injection valve stuck closed (bank 1 unit 1)
+P204F;Układ AdBlue - działanie;Reductant system performance
+U11F7;Czujnik położenia nastawnika doładowania - brak komunikacji (VAG);Boost pressure actuator position sensor - no communication (VAG)

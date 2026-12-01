@@ -1,0 +1,37 @@
+# Build output
+build/
+out/
+*.bin
+*.elf
+*.map
+*.class
+*.jar
+*.zip
+
+# Arduino / PlatformIO
+.pio/
+.vscode/
+*.ino.cpp
+
+# IDE / OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and car data – never commit (may contain VIN / IMSI / Wi-Fi passwords)
+logs/
+*.log
+*.txt.bak
+cmprobe.log
+menu*.log
+sniff*.txt
+secrets.h
+wifi.h
+
+# build output and third-party binaries (see THIRD_PARTY.md)
+mmi/build/
+assets/
+out/
+!installer/sd/metainfo2_signed_header.bin

@@ -1,0 +1,13 @@
+stream-player - odtwarzacz obrazu na licznik, z projektu MIB Cluster Map
+(https://github.com/MacsInSpace/mib-cluster-map), wersja v1.2.4,
+plik bez zmian (SHA-256 207fde98a07fbc79eb5ca27fcc179766796ec27c2f2ef72e2c95c5e2a799dc5d).
+
+Licencja: GNU General Public License v3 (pełny tekst: stream-player.LICENSE.txt).
+Kod źródłowy: w repozytorium projektu pod adresem powyżej, wydanie v1.2.4.
+MIBDash używa go wyłącznie do wyświetlania własnego obrazu;
+dołączony, żeby menu działało także bez zainstalowanego ClusterMap.
+
+stream-player - the cluster video player from MIB Cluster Map
+(https://github.com/MacsInSpace/mib-cluster-map), release v1.2.4, unmodified
+(SHA-256 above). License: GNU GPL v3 (stream-player.LICENSE.txt); source code
+in the project repository, release v1.2.4.

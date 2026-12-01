@@ -1,0 +1,95 @@
+###########################################################################################
+#
+# MIBDash - green engineering menu screen (GEM > MIBDash).
+# Scripts are on the unit (/mnt/persist/mibdash/gem), so no card is needed,
+# except for "Save logs".
+#
+###########################################################################################
+screen MIBDash Main
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "MIBDash - dane auta na liczniku (rolka w kierownicy)"
+    poll    0
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/status.sh"
+    label   "1. Status"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/menu_on.sh"
+    label   "2. Menu na liczniku: WLACZ"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/menu_off.sh"
+    label   "3. Menu na liczniku: WYLACZ"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/savelogs.sh"
+    label   "4. Zapisz logi na karte SD"
+
+###########################################################################################
+screen MIBDashAuto MIBDash
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_show.sh"
+    label   "1. Pokaz ustawienia auta"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_auto.sh"
+    label   "2. Skrzynia automatyczna"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_manual.sh"
+    label   "3. Skrzynia manualna (bez temp. oleju skrzyni)"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_diesel.sh"
+    label   "4. Silnik diesel"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_petrol.sh"
+    label   "5. Silnik benzynowy"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_30tdi.sh"
+    label   "6. Silnik 3.0 TDI"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_20tdi.sh"
+    label   "7. Silnik 2.0 TDI"
+
+###########################################################################################
+screen MIBDashOpcje MIBDash
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/bt_on.sh"
+    label   "1. Zmiana utworu rolka (zakladka Media): WLACZ"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/bt_off.sh"
+    label   "2. Zmiana utworu rolka (zakladka Media): WYLACZ"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/arm.sh"
+    label   "3. Wlacz ponownie po bledzie startu (bezpiecznik)"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/esp_update.sh"
+    label   "4. Wgraj nowy program do ESP (auto stoi, zaplon wlaczony)"
+
+###########################################################################################
+screen MIBDashUsun MIBDash
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "Usuwa MIBDash i przywraca oryginalny stan MMI"
+    poll    0
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/uninstall_arm.sh"
+    label   "1. Odinstaluj - krok 1: potwierdz"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/uninstall_now.sh"
+    label   "2. Odinstaluj - krok 2: usun teraz (do 60 s po kroku 1)"

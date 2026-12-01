@@ -1,0 +1,403 @@
+package local.cmprobe;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+
+/*
+ * Receives values from the ESP32 (OBD) over the MMI hotspot: UDP port 49162,
+ * one line of text per packet, for example
+ *
+ *   CMD1 n=123 oil=92 cool=88 gbx=61 bst=12 rpm=1850
+ *
+ *   oil, cool, gbx   engine oil, coolant, gearbox oil temperature, whole degC
+ *   bst              boost (relative charge pressure), tenths of a bar
+ *   rpm              engine speed
+ *   spd              vehicle speed, km/h
+ *   n                packet number (for the log)
+ *   menu=on          switch the roller menu on (as "cmprobe.sh menu-on")
+ * Unknown keys are ignored; a value missing from a packet keeps its last
+ * value. Values older than 3 seconds count as unknown (the page shows "--").
+ *
+ * The receiver starts once the boot is confirmed (2 minutes up), or earlier
+ * with menu-on, and runs on its own thread; it only listens. /tmp/cmmenu_obd.log: the first packets, then one
+ * in 50, and any errors.
+ *
+ * Java 1.2 class library and language only (the unit's J9).
+ */
+final class Obd implements Runnable {
+    static final int PORT = 49162; // in the stock pf.conf open range 49153:49162 (udp, from the hotspot)
+    static final String LOG = "/tmp/mibdash_obd.log";
+    static final long LOG_MAX = 256L * 1024L;
+    static final long STALE_MS = 3000L;
+    /* Manufacturer values come every ~4 s: allow longer. */
+    static final long STALE_SLOW_MS = 12000L;
+
+    static final int OIL = 0;
+    static final int COOL = 1;
+    static final int GBX = 2;
+    static final int BST = 3;
+    static final int RPM = 4;
+    static final int SPD = 5;
+    /* DPF (P4f): soot calculated / measured in tenths of a gram, km since the
+     * last regeneration, load %, regeneration 0 none / 1 requested / 2 active,
+     * its progress %, differential pressure mbar, temperature before the
+     * filter degC, ash g. */
+    static final int SOOTC = 6;
+    static final int SOOTS = 7;
+    static final int DPFKM = 8;
+    static final int FILL = 9;
+    static final int REGEN = 10;
+    static final int REGP = 11;
+    static final int DPFDP = 12;
+    static final int EGT1 = 13;
+    static final int ASH = 14;
+    /* P4g: temperature after the filter degC, average distance between
+     * regenerations km (both from standard OBD). */
+    static final int EGT2 = 15;
+    static final int DPFAVG = 16;
+    /* P4h: minutes since the last regeneration (manufacturer data, UDS). */
+    static final int DPFT = 17;
+    /* P6: battery / charging voltage (engine control unit, OBD 0x42), hundredths of a volt. */
+    static final int VOLT = 18;
+    /* P6a: regeneration type from OBD 0x8B (0 passive, 1 active). */
+    static final int REGT = 19;
+    static final String[] KEYS = {"oil", "cool", "gbx", "bst", "rpm", "spd",
+        "sootc", "soots", "dpfkm", "fill", "regen", "regp", "dpfdp", "egt1", "ash", "egt2", "dpfavg", "dpft", "volt", "regt"};
+
+    private static final Object L = new Object();
+    /* Guarded by L. */
+    private static final int[] value = new int[KEYS.length];
+    private static final long[] when = new long[KEYS.length];
+    private static int packets;
+    private static boolean menuAsked;
+    private static String lastFrom = "";
+
+    private static Thread thread;
+    /* Probe thread only. The port can be refused for the first minutes
+     * after a start ("address not available"): retry every 5 s, quietly. */
+    static final long RETRY_MS = 5000L;
+    private static long nextTry;
+    private static int failures;
+    private static volatile boolean stopped;
+    private static DatagramSocket socket;
+    /* P5: where the ESP32 sends from; commands go back there (guarded by L). */
+    private static java.net.InetAddress espAddr;
+    static final int ESP_PORT = 19841;
+    /* MIBDash: the ESP32 program version from its packets ("fw=1.0-beta1"). */
+    private static volatile String espFw;
+    static final String FW_FILE = "/tmp/mibdash_espver.txt";
+
+    private Obd() {
+    }
+
+    /* From the probe thread while the menu is on: start the receiver once. */
+    static void service() {
+        if (thread != null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now < nextTry && nextTry - now < RETRY_MS * 2) {
+            return;
+        }
+        nextTry = now + RETRY_MS;
+        stopped = false;
+        Thread t = new Thread(new Obd(), "ClusterMapObd");
+        t.setDaemon(true);
+        t.start();
+        thread = t;
+    }
+
+    static void shutdown() {
+        stopped = true;
+        DatagramSocket s = socket;
+        if (s != null) {
+            try {
+                s.close();
+            } catch (Throwable t) {
+                // closing anyway
+            }
+        }
+    }
+
+    public void run() {
+        DatagramSocket s;
+        try {
+            s = new DatagramSocket(PORT);
+            s.setSoTimeout(1000);
+            socket = s;
+        } catch (Throwable t) {
+            failures++;
+            if (failures == 1 || failures % 12 == 0) {
+                StringBuffer b = new StringBuffer("cannot open UDP port 49162 yet (try ");
+                b.append(failures).append(", again every 5 s)");
+                log(b.toString(), t);
+            }
+            if (failures == 1) {
+                Probe.status("obd receiver: UDP 49162 not available yet, retrying every 5 s");
+            }
+            thread = null;
+            return;
+        }
+        StringBuffer ok = new StringBuffer("listening on UDP 49162");
+        if (failures > 0) {
+            ok.append(" (after ").append(failures).append(" tries)");
+        }
+        log(ok.toString());
+        Probe.status(ok.toString());
+        byte[] buf = new byte[512];
+        while (!stopped) {
+            DatagramPacket p = new DatagramPacket(buf, buf.length);
+            try {
+                s.receive(p);
+            } catch (java.io.InterruptedIOException e) {
+                continue; // timeout: check stopped
+            } catch (Throwable t) {
+                if (!stopped) {
+                    log("receive failed", t);
+                    try {
+                        Thread.sleep(1000L);
+                    } catch (InterruptedException e) {
+                        // ignore
+                    }
+                }
+                continue;
+            }
+            String text = new String(p.getData(), 0, p.getLength());
+            String from = String.valueOf(p.getAddress());
+            synchronized (L) {
+                espAddr = p.getAddress();
+            }
+            if (text.startsWith("TRIP1")) {
+                try {
+                    Trip.parse(text);
+                } catch (Throwable t) {
+                    log("bad TRIP packet", t);
+                }
+                continue;
+            }
+            if (text.startsWith("PERF1")) {
+                try {
+                    Perf.parse(text);
+                } catch (Throwable t) {
+                    log("bad PERF packet", t);
+                }
+                continue;
+            }
+            if (text.startsWith("DTC1")) {
+                try {
+                    Dtc.parse(text);
+                    log(text.trim());
+                } catch (Throwable t) {
+                    log("bad DTC packet", t);
+                }
+                continue;
+            }
+            noteVersion(text);
+            int n;
+            try {
+                n = parse(text, from);
+            } catch (Throwable t) {
+                log("bad packet", t);
+                continue;
+            }
+            boolean ask;
+            synchronized (L) {
+                ask = menuAsked;
+                menuAsked = false;
+            }
+            if (ask) {
+                enableMenu(from);
+            }
+            if (n <= 5 || n % 50 == 0) {
+                StringBuffer b = new StringBuffer();
+                b.append('#').append(n).append(" from ").append(from).append(": ").append(text.trim());
+                log(b.toString());
+            }
+        }
+        try {
+            s.close();
+        } catch (Throwable t) {
+            // ignore
+        }
+        log("receiver stopped");
+    }
+
+    /* MIBDash: "fw=..." in a CMD1 packet; written to /tmp for the status. */
+    private static void noteVersion(String text) {
+        int k = text.indexOf(" fw=");
+        if (k < 0) {
+            return;
+        }
+        int e = text.indexOf(' ', k + 4);
+        String v = text.substring(k + 4, e < 0 ? text.length() : e).trim();
+        if (v.equals(espFw)) {
+            return;
+        }
+        espFw = v;
+        FileOutputStream out = null;
+        try {
+            out = new FileOutputStream(FW_FILE);
+            out.write(v.getBytes());
+            out.write('\n');
+        } catch (Throwable t) {
+            // only for the status
+        } finally {
+            if (out != null) {
+                try {
+                    out.close();
+                } catch (Throwable t) {
+                    // ignore
+                }
+            }
+        }
+        log(new StringBuffer("ESP32 program version ").append(v).toString());
+    }
+
+    static String espVersion() {
+        return espFw;
+    }
+
+    static java.net.InetAddress espAddress() {
+        synchronized (L) {
+            return espAddr;
+        }
+    }
+
+    /* P5: a command to the ESP32 ("DTC READ"), false if it was never heard. */
+    static boolean sendToEsp(String cmd) {
+        java.net.InetAddress a;
+        DatagramSocket s;
+        synchronized (L) {
+            a = espAddr;
+            s = socket;
+        }
+        if (a == null || s == null) {
+            log(new StringBuffer("no ESP32 heard yet, cannot send: ").append(cmd).toString());
+            return false;
+        }
+        try {
+            byte[] b = cmd.getBytes();
+            s.send(new DatagramPacket(b, b.length, a, ESP_PORT));
+            log(new StringBuffer("to ESP32: ").append(cmd).toString());
+            return true;
+        } catch (Throwable t) {
+            log("send to the ESP32 failed", t);
+            return false;
+        }
+    }
+
+    private static int parse(String text, String from) {
+        long now = System.currentTimeMillis();
+        int i = 0;
+        int len = text.length();
+        synchronized (L) {
+            packets++;
+            lastFrom = from;
+            while (i < len) {
+                while (i < len && text.charAt(i) <= ' ') {
+                    i++;
+                }
+                int start = i;
+                while (i < len && text.charAt(i) > ' ') {
+                    i++;
+                }
+                if (i > start) {
+                    String tok = text.substring(start, i);
+                    int eq = tok.indexOf('=');
+                    if (eq > 0) {
+                        String k = tok.substring(0, eq);
+                        if (k.equals("menu") && tok.substring(eq + 1).equals("on")) {
+                            menuAsked = true;
+                        }
+                        for (int j = 0; j < KEYS.length; j++) {
+                            if (KEYS[j].equals(k)) {
+                                try {
+                                    value[j] = Integer.parseInt(tok.substring(eq + 1));
+                                    when[j] = now;
+                                } catch (NumberFormatException e) {
+                                    // keep the last good value
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return packets;
+        }
+    }
+
+    /* "menu=on" from the ESP32: the same as "cmprobe.sh menu-on" (a file in
+     * /tmp, so it is gone after every MMI restart until the ESP32 asks again). */
+    private static void enableMenu(String from) {
+        File f = new File(Menu.ENABLE);
+        if (f.exists()) {
+            return;
+        }
+        FileOutputStream out = null;
+        try {
+            out = new FileOutputStream(f);
+            StringBuffer b = new StringBuffer("roller menu switched on by ");
+            b.append(from);
+            log(b.toString());
+            Probe.status(b.toString());
+        } catch (Throwable t) {
+            log("cannot switch the menu on", t);
+        } finally {
+            if (out != null) {
+                try {
+                    out.close();
+                } catch (Throwable t) {
+                    // ignore
+                }
+            }
+        }
+    }
+
+    /* For the live page. Integer.MIN_VALUE: not known or older than 3 s. */
+    static int get(int which) {
+        long now = System.currentTimeMillis();
+        synchronized (L) {
+            long w = when[which];
+            long limit = which >= SOOTC && which <= DPFKM || which == DPFT ? STALE_SLOW_MS : STALE_MS;
+            if (w == 0 || now - w > limit || now < w) {
+                return Integer.MIN_VALUE;
+            }
+            return value[which];
+        }
+    }
+
+    static int packets() {
+        synchronized (L) {
+            return packets;
+        }
+    }
+
+    static void log(String what, Throwable t) {
+        StringBuffer b = new StringBuffer();
+        b.append(what).append(": ").append(String.valueOf(t));
+        log(b.toString());
+    }
+
+    static void log(String line) {
+        FileOutputStream out = null;
+        try {
+            File f = new File(LOG);
+            out = new FileOutputStream(LOG, f.length() < LOG_MAX);
+            StringBuffer b = new StringBuffer(line.length() + 16);
+            b.append(System.currentTimeMillis()).append(' ').append(line).append('\n');
+            out.write(b.toString().getBytes());
+        } catch (Throwable t) {
+            // never stops anything
+        } finally {
+            if (out != null) {
+                try {
+                    out.close();
+                } catch (Throwable t) {
+                    // ignore
+                }
+            }
+        }
+    }
+}
