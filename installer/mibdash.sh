@@ -364,12 +364,18 @@ do_savelogs() {
     while [ ! -f /tmp/mibdash_esp.done ] && [ $w -lt 10 ]; do sleep 1; w=$((w + 1)); done
     [ -f /tmp/mibdash_esp.done ] || echo "MIBDash nie odpowiedzial (czy dziala?) - brak logu ESP" > /tmp/mibdash_esp.log
     rm -f /tmp/mibdash.esplog
+    # buffer wrapped: line 2 starts mid-line - drop it
+    if [ -f /tmp/mibdash_esp.log ]; then
+        sed '2{/^\[/!d;}' /tmp/mibdash_esp.log > /tmp/mibdash_esp.tmp && mv /tmp/mibdash_esp.tmp /tmp/mibdash_esp.log
+    fi
     do_status > "$D/status.txt" 2>&1
     for f in /tmp/mibdash.log /tmp/mibdash_obd.log /tmp/mibdash_script.log /tmp/mibdash_player.log /tmp/mibdash_esp.log \
              /tmp/mibdash.log.old /tmp/mibdash_obd.log.old "$HOME_DIR/probe.log" "$HOME_DIR/probe.log.old" \
              "$HOME_DIR/car.txt" "$HOME_DIR/settings.txt" "$HOME_DIR/trip.txt" "$HOME_DIR/perf.txt"; do
         # no VIN / IMSI / long numbers in what testers send
-        [ -f "$f" ] && sed -e 's/W[A-Z0-9]\{16\}/<VIN>/g' -e 's/[0-9]\{15\}/<NR>/g' "$f" > "$D/$(basename "$f")"
+        # beta2: nor the MMI Wi-Fi name; the ESP log's 2nd line is cut when its RAM buffer wrapped
+        [ -f "$f" ] && sed -e 's/W[A-Z0-9]\{16\}/<VIN>/g' -e 's/[0-9]\{15\}/<NR>/g' -e 's/Wi-Fi "[^"]*"/Wi-Fi "<siec>"/g' \
+            -e 's/siec MMI "[^"]*"/siec MMI "<siec>"/g' "$f" > "$D/$(basename "$f")"
     done
     grep -n -F "$TAG" "$LSD" > "$D/lsd_lines.txt" 2>&1
     sync
