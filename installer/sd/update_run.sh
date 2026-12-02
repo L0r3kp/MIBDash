@@ -22,6 +22,8 @@ for f in "$PKG"/*; do
         *.sh) ;;
         [Uu][Nn][Ii][Nn][Ss][Tt][Aa][Ll][Ll]*) MODE=uninstall ;;
         [Ll][Oo][Gg][Ss]*) [ $MODE = install ] && MODE=logs ;;
+        # beta2: install on an unchecked MMI software, only when this file is there
+        [Nn][Ii][Ee][Ss][Pp][Rr][Aa][Ww][Dd][Zz][Oo][Nn][Ee]*) MIBDASH_ANY_TRAIN=1; export MIBDASH_ANY_TRAIN ;;
     esac
 done
 # No "date" on this unit: numbered folders, never overwritten (the first

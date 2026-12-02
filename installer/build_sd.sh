@@ -18,7 +18,7 @@ rm -rf "$OUT"; mkdir -p "$CARD/MIBDash/final" "$CARD/MIBDash/GEM" "$CARD/MIBDash
 F=$CARD/MIBDash/files
 cp mmi/build/ClusterMapProbe.jar $F/MIBDash.jar
 sed "s/@VERSION@/$V/g" installer/mibdash.sh > $F/mibdash.sh
-cp installer/menu.sh mmi/res/dtc.txt installer/player/gal_dualscreen.conf installer/player/stream-player.NOTICE.txt $F/
+cp installer/menu.sh installer/need.txt mmi/res/dtc.txt installer/player/gal_dualscreen.conf installer/player/stream-player.NOTICE.txt $F/
 cp LICENSE $F/stream-player.LICENSE.txt
 for f in skin0.yuv.gz skin1.yuv.gz skin2.yuv.gz font.bin stream-player libdmdt_flush.so; do cp $A/$f $F/; done
 cp installer/sd/mibdash.esd $F/ ; cp installer/sd/mibdash.esd $CARD/MIBDash/GEM/

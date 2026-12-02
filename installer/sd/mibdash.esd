@@ -82,6 +82,10 @@ script
     value   sys 1 0x0100 "/mnt/persist/mibdash/gem/test_menu.sh"
     label   "5. Test: menu bez modulu ESP (do restartu MMI)"
 
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/diag.sh"
+    label   "6. Diagnostyka zgodnosci (tylko odczyt)"
+
 ###########################################################################################
 screen MIBDash_odinstaluj MIBDash
 

@@ -29,6 +29,11 @@ LOGI DLA AUTORA
 - z karty: plik LOGS.txt w folderze MIBDash + Update (potem usun plik).
 W logach jest tez log modulu ESP (esp.log), jesli ESP jest polaczone z MMI.
 
+INNE OPROGRAMOWANIE MMI NIZ K3663
+Instalator niczego nie zmienia, tylko sprawdza zgodnosc i zapisuje wynik
+(install_result.txt) oraz folder MIBDash_backup/<numer>/diagnostyka.
+Przeslij je autorowi - na tej podstawie dodamy obsluge kolejnych wersji.
+
 TEST BEZ MODULU ESP
 GEM > MIBDash > MIBDash_opcje > 5. Test: menu bez modulu ESP. Menu na liczniku
 dziala do najblizszego restartu MMI (przytrzymaj rolke na zakladce NAV);

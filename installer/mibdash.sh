@@ -42,8 +42,8 @@ TAG='#MIBDASH'
 OLD_TAG='#CMPROBE'
 JXE_LINE='BOOTCLASSPATH="$BOOTCLASSPATH:$LSD_DIR/lsd.jxe"'
 # files copied to $HOME_DIR (the jar goes to $JAR)
-FILES="mibdash.sh menu.sh skin0.yuv.gz skin1.yuv.gz skin2.yuv.gz font.bin dtc.txt gal_dualscreen.conf stream-player.NOTICE.txt stream-player.LICENSE.txt"
-GEM_SCRIPTS="esp_update status menu_on menu_off savelogs car_auto car_manual car_diesel car_petrol car_30tdi car_20tdi car_show bt_on bt_off test_menu arm uninstall_arm uninstall_now"
+FILES="mibdash.sh menu.sh need.txt skin0.yuv.gz skin1.yuv.gz skin2.yuv.gz font.bin dtc.txt gal_dualscreen.conf stream-player.NOTICE.txt stream-player.LICENSE.txt"
+GEM_SCRIPTS="esp_update status menu_on menu_off savelogs car_auto car_manual car_diesel car_petrol car_30tdi car_20tdi car_show bt_on bt_off test_menu diag arm uninstall_arm uninstall_now"
 # kept across updates, and taken over from the test versions (ClusterMap P2-P6)
 KEEP="settings.txt perf.txt trip.txt last.txt tetris_best.txt bt_roller.off menu.off car.txt"
 OLD_DIR=$PERSIST/cmmenu
@@ -111,8 +111,13 @@ do_check() {
     say "oprogramowanie MMI: $t"
     case "$t" in
         *"$TRAIN_OK"*) say "zgodnosc: OK ($TRAIN_OK)" ;;
-        *) if [ -n "$MIBDASH_ANY_TRAIN" ]; then say "UWAGA: niesprawdzone oprogramowanie, instalacja na zyczenie (MIBDASH_ANY_TRAIN)"
-           else echo "NIEZGODNY SYSTEM: MIBDash jest sprawdzony tylko na $TRAIN_OK. Nic nie zainstalowano."; echo "MIBDASH_NOT_SUPPORTED"; exit 2; fi ;;
+        *) if [ -n "$MIBDASH_ANY_TRAIN" ]; then say "UWAGA: niesprawdzone oprogramowanie, instalacja na zyczenie (plik NIESPRAWDZONE.txt)"
+           else
+               echo "NIESPRAWDZONE OPROGRAMOWANIE: MIBDash jest sprawdzony na $TRAIN_OK. Nic nie zainstalowano."
+               echo "Diagnostyka zgodnosci (tylko odczyt, nic nie zmienia):"
+               do_diag "$SRC" "$2"
+               echo "MIBDASH_NOT_SUPPORTED"; exit 2
+           fi ;;
     esac
     [ -f "$LSD" ] || fail "nie ma $LSD"
     [ "$(count "$JXE_LINE" "$LSD")" -eq 1 ] || fail "lsd.sh nie wyglada jak oryginalny (linia lsd.jxe); nic nie zmieniono"
@@ -148,6 +153,55 @@ do_check() {
     say "KONTROLA OK"
 }
 
+# beta2: read-only compatibility report for an unchecked MMI software.
+# $1 = package files, $2 = folder on the card (optional). Changes nothing.
+do_diag() {
+    DS=$1; DD=$2
+    ok=1
+    if [ -f "$LSD" ]; then
+        if [ "$(count "$JXE_LINE" "$LSD")" -eq 1 ]; then echo "  lsd.sh: linia lsd.jxe OK"; else echo "  lsd.sh: INNY niz znany (linia lsd.jxe)"; ok=0; fi
+        if [ "$(grep -c '/ifs/jre/bin/j9' "$LSD")" -ge 1 ]; then echo "  lsd.sh: start j9 OK"; else echo "  lsd.sh: BRAK linii startu j9"; ok=0; fi
+    else
+        echo "  BRAK $LSD"; ok=0
+    fi
+    [ -d "$LSD_DIR/jars" ] && echo "  folder jars: OK" || { echo "  BRAK folderu $LSD_DIR/jars"; ok=0; }
+    [ -d "$ENGDEFS" ] && echo "  GEM (engdefs): OK" || echo "  GEM (engdefs): brak - bez ekranu w GEM"
+    # classes MIBDash.jar uses: names are stored as plain text in jars and lsd.jxe
+    HMI=$(ls "$LSD_DIR"/*.jxe "$LSD_DIR"/jars/*.jar 2>/dev/null)
+    miss=0
+    if [ -f "$DS/need.txt" ]; then
+        while read kind name; do
+            case "$kind" in
+                class)
+                    dotted=$(echo "$name" | sed 's#/#.#g')
+                    if [ -n "$HMI" ] && grep -q -F "$name" $HMI 2>/dev/null; then :; else echo "  brak klasy HMI: $dotted"; miss=1; fi ;;
+                lib)
+                    found=
+                    for d in /proc/boot /lib /usr/lib /mnt/app/root/lib-target /eso/lib /mnt/app/usr/lib /mnt/app/armle/lib /mnt/app/armle/lib/dll /mnt/app/armle/usr/lib; do
+                        [ -e "$d/$name" ] && { found=$d; break; }
+                    done
+                    [ -n "$found" ] || { echo "  brak biblioteki: $name"; miss=1; } ;;
+            esac
+        done < "$DS/need.txt"
+        [ $miss = 0 ] && echo "  klasy HMI i biblioteki odtwarzacza: wszystkie sa" || ok=0
+    fi
+    f=$(free_kb "$PERSIST"); echo "  wolne w $PERSIST: ${f:-?} KB"
+    if [ $ok = 1 ]; then echo "WYNIK: wymagania spelnione - prawdopodobnie da sie zainstalowac (do potwierdzenia przez autora)"
+    else echo "WYNIK: brakuje czegos z listy powyzej - instalacja niemozliwa bez zmian w MIBDash"; fi
+    if [ -n "$DD" ] && mkdir -p "$DD/diagnostyka" 2>/dev/null; then
+        G=$DD/diagnostyka
+        for v in $VERSION_FILES; do
+            [ -r "$v" ] && { sed 's/W[A-Z0-9]\{16\}/<VIN>/g; s/[0-9]\{15\}/<IMSI>/g' "$v" > "$G/version.txt"; break; }
+        done
+        [ -f "$LSD" ] && cp "$LSD" "$G/lsd.sh"
+        ls -l "$LSD_DIR" "$LSD_DIR/jars" "$ENGDEFS" > "$G/pliki.txt" 2>&1
+        ls -l /mnt/app/eso/hmi /mnt/app/eso/bin/apps /net/mmx/mnt/app/eso/hmi >> "$G/pliki.txt" 2>&1
+        df -k "$PERSIST" /mnt/app > "$G/df.txt" 2>&1
+        sync
+        echo "  szczegoly na karcie: $G (przeslij autorowi caly folder)"
+    fi
+}
+
 # Copy of what changes, before anything changes. $1 = dir on the card.
 do_backup() {
     B=$1
@@ -170,7 +224,7 @@ do_backup() {
 
 do_install() {
     SRC=$1
-    do_check "$SRC"
+    do_check "$SRC" "$2"
     do_backup "$2"
     # 1. files in /mnt/persist/mibdash (settings kept; taken over from the test version)
     mkdir -p "$HOME_DIR/bin" "$HOME_DIR/lib" "$HOME_DIR/gem" || fail "nie da sie utworzyc $HOME_DIR"
@@ -334,6 +388,7 @@ set_car() {
 
 case "$1" in
     check) do_check "$2" ;;
+    diag) do_diag "${2:-$HOME_DIR}" ;;
     install) do_install "$2" "$3" ;;
     uninstall) do_uninstall ;;
     uninstall-arm)
