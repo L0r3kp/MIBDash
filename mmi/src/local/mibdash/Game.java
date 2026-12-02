@@ -26,7 +26,7 @@ import java.io.FileOutputStream;
 final class Game {
     static final int COLS = 20;
     static final int ROWS = 10;
-    static final String BEST = "/mnt/persist/mibdash/tetris_best.txt";
+    static final String BEST = Root.f("/mnt/persist/mibdash/tetris_best.txt");
 
     static final int IDLE = 0;
     static final int RUNNING = 1;

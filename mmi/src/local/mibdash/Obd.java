@@ -28,7 +28,7 @@ import java.net.DatagramSocket;
  */
 final class Obd implements Runnable {
     static final int PORT = 49162; // in the stock pf.conf open range 49153:49162 (udp, from the hotspot)
-    static final String LOG = "/tmp/mibdash_obd.log";
+    static final String LOG = Root.f("/tmp/mibdash_obd.log");
     static final long LOG_MAX = 256L * 1024L;
     static final long STALE_MS = 3000L;
     /* Manufacturer values come every ~4 s: allow longer. */
@@ -87,7 +87,7 @@ final class Obd implements Runnable {
     static final int ESP_PORT = 19841;
     /* MIBDash: the ESP32 program version from its packets ("fw=1.0-beta1"). */
     private static volatile String espFw;
-    static final String FW_FILE = "/tmp/mibdash_espver.txt";
+    static final String FW_FILE = Root.f("/tmp/mibdash_espver.txt");
 
     private Obd() {
     }

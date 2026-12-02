@@ -18,9 +18,9 @@ import java.net.Socket;
  * Java 1.2 class library and language only (the unit's J9).
  */
 final class EspLog implements Runnable {
-    static final String REQUEST = "/tmp/mibdash.esplog";
-    static final String OUT = "/tmp/mibdash_esp.log";
-    static final String DONE = "/tmp/mibdash_esp.done";
+    static final String REQUEST = Root.f("/tmp/mibdash.esplog");
+    static final String OUT = Root.f("/tmp/mibdash_esp.log");
+    static final String DONE = Root.f("/tmp/mibdash_esp.done");
     static final int PORT = 19843;
     static final int MAX = 64 * 1024;
 

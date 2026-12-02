@@ -19,8 +19,8 @@ import java.lang.reflect.Method;
  * stubs do not have these methods). Java 1.2 only.
  */
 final class Bt implements Runnable {
-    static final String NEXT = "/tmp/mibdash.btnext";
-    static final String PREV = "/tmp/mibdash.btprev";
+    static final String NEXT = Root.f("/tmp/mibdash.btnext");
+    static final String PREV = Root.f("/tmp/mibdash.btprev");
     static final int KEY_NEXT = 14;
     static final int KEY_PREV = 13;
     /* P6f: the cluster's Media tab (seen in the car: Media 190135, Phone
@@ -30,7 +30,7 @@ final class Bt implements Runnable {
     /* P6h: the cluster's NAV tab, where our menu and the map are. */
     static final int NAV_SCREEN = 190139;
     /* Roller -> track change off while this file exists. */
-    static final String OFF = "/mnt/persist/mibdash/bt_roller.off";
+    static final String OFF = Root.f("/mnt/persist/mibdash/bt_roller.off");
     /* How long the HMI gets to react to the roller step itself (SD: a new
      * track = new title, cover...). P6g: the "consumed" flag did not tell
      * (set with BT too), so the HMI's own screen updates are watched. */

@@ -11,7 +11,7 @@ import java.io.File;
  * Java 1.2 class library and language only (the unit's J9).
  */
 final class Car {
-    static final String FILE = "/mnt/persist/mibdash/car.txt";
+    static final String FILE = Root.f("/mnt/persist/mibdash/car.txt");
 
     private static long readAt;
     private static long stamp = -1;

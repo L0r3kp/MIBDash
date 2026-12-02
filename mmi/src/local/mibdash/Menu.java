@@ -46,17 +46,17 @@ import de.audi.atip.hmi.event.WheelButtonEvent;
  * Java 1.2 class library and language only (the unit's J9).
  */
 final class Menu {
-    static final String ENABLE = "/tmp/mibdash.enable";
+    static final String ENABLE = Root.f("/tmp/mibdash.enable");
     /* MIBDash: switched off in the green menu (kept across restarts). */
-    static final String OFF = "/mnt/persist/mibdash/menu.off";
+    static final String OFF = Root.f("/mnt/persist/mibdash/menu.off");
 
     /* On when the ESP32 has switched it on since the start and GEM has not
      * switched it off. */
     static boolean enabled() {
         return new File(ENABLE).exists() && !new File(OFF).exists();
     }
-    static final String SCRIPT = "/mnt/persist/mibdash/menu.sh";
-    static final String LOG = "/tmp/mibdash.log";
+    static final String SCRIPT = Root.f("/mnt/persist/mibdash/menu.sh");
+    static final String LOG = Root.f("/tmp/mibdash.log");
     static final long LOG_MAX = 64L * 1024L;
 
     static final int ID_PRESS = 10401;
@@ -71,7 +71,7 @@ final class Menu {
 
     static final long HOLD_MS = 700L;
     /* P6a: where the menu was left, kept over MMI restarts. */
-    static final String LAST = "/mnt/persist/mibdash/last.txt";
+    static final String LAST = Root.f("/mnt/persist/mibdash/last.txt");
     static final String[] LAST_KEYS = {"view", "main", "car", "games", "set"};
     static final int MAIN = Screen.MAIN;
     static final int ENGINE = Screen.ENGINE;
@@ -1066,7 +1066,17 @@ final class Menu {
         }
     }
 
+    /* PC simulator only (sim/): stands in for menu.sh; run() is called with
+     * "start" and connects its own viewer. Null on the unit. */
+    static Runnable simPlayer;
+
     private static int run(String cmd, String arg) {
+        if (simPlayer != null) {
+            if ("start".equals(cmd)) {
+                simPlayer.run();
+            }
+            return 0;
+        }
         String[] argv = arg == null ? new String[] {"/bin/sh", SCRIPT, cmd}
             : new String[] {"/bin/sh", SCRIPT, cmd, arg};
         Process p = null;

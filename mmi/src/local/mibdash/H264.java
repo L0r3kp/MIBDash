@@ -41,6 +41,14 @@ final class H264 {
     private int bitBuf;
     private int bitCount;
 
+    /* The PC simulator (sim/) shows the last encoder's reference picture,
+     * which is exactly what the player has. Unused on the unit. */
+    static volatile H264 last;
+
+    H264() {
+        last = this;
+    }
+
     byte[] out() {
         return out;
     }

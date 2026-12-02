@@ -25,7 +25,7 @@ import java.io.InputStreamReader;
 final class Dtc {
     static final int MODULES = 5;
     static final int MAX = 24;
-    static final String TEXTS = "/mnt/persist/mibdash/dtc.txt";
+    static final String TEXTS = Root.f("/mnt/persist/mibdash/dtc.txt");
 
     /* Module states. */
     static final int UNKNOWN = 0;

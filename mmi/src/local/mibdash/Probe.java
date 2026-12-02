@@ -25,16 +25,16 @@ import de.audi.atip.hmi.event.KeyEvent;
  * StringBuilder, string "+", boxing or class literals.
  */
 public final class Probe implements Runnable {
-    static final String DIR = "/tmp/mibdash_rec";
-    static final String REPORT = "/tmp/mibdash_rec/report.txt";
-    static final String STATUS = "/mnt/persist/mibdash/probe.log";
-    static final String STATUS_OLD = "/mnt/persist/mibdash/probe.log.old";
+    static final String DIR = Root.f("/tmp/mibdash_rec");
+    static final String REPORT = Root.f("/tmp/mibdash_rec/report.txt");
+    static final String STATUS = Root.f("/mnt/persist/mibdash/probe.log");
+    static final String STATUS_OLD = Root.f("/mnt/persist/mibdash/probe.log.old");
     static final long MAX_STATUS_BYTES = 16L * 1024L;
-    static final String ENABLE = "/tmp/mibdash.record";
-    static final String BOOT_FLAG = "/mnt/persist/mibdash/starting";
-    static final String FAIL1 = "/mnt/persist/mibdash/fail1";
+    static final String ENABLE = Root.f("/tmp/mibdash.record");
+    static final String BOOT_FLAG = Root.f("/mnt/persist/mibdash/starting");
+    static final String FAIL1 = Root.f("/mnt/persist/mibdash/fail1");
     static final long CONFIRM_MS = 2L * 60L * 1000L;
-    static final long OBD_DELAY_MS = 30L * 1000L;
+    static final long OBD_DELAY_MS = Root.R != null ? 0L : 30L * 1000L;   // PC simulator: at once
 
     static final long MAX_RECORD_MS = 10L * 60L * 1000L;
     static final long MAX_REPORT_BYTES = 1024L * 1024L;

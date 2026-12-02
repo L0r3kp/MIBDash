@@ -24,9 +24,12 @@ import java.net.Socket;
  * Java 1.2 class library and language only (the unit's J9).
  */
 final class EspOta implements Runnable {
-    static final String DIR = "/mnt/persist/mibdash/esp/";
-    static final String REQUEST = "/tmp/mibdash.espupdate";
-    static final String RESULT = DIR + "result.txt";
+    static final String DIR = Root.f("/mnt/persist/mibdash/esp/");
+    static final String REQUEST = Root.f("/tmp/mibdash.espupdate");
+    static final String RESULT = Root.f("/mnt/persist/mibdash/esp/result.txt");
+    static final String BIN = Root.f("/mnt/persist/mibdash/esp/firmware.bin");
+    static final String MD5 = Root.f("/mnt/persist/mibdash/esp/firmware.md5");
+    static final String VER = Root.f("/mnt/persist/mibdash/esp/version.txt");
     static final int PORT = 19842;
 
     private static volatile boolean running;
@@ -61,8 +64,8 @@ final class EspOta implements Runnable {
     }
 
     private static String send() throws Exception {
-        File bin = new File(DIR + "firmware.bin");
-        String md5 = Trip.readFile(DIR + "firmware.md5");
+        File bin = new File(BIN);
+        String md5 = Trip.readFile(MD5);
         if (!bin.exists() || md5 == null || md5.trim().length() != 32) {
             return "BLAD: brak nowego programu ESP w MMI (zainstaluj paczke z karty SD)";
         }
@@ -106,7 +109,7 @@ final class EspOta implements Runnable {
             s.setSoTimeout(30000);
             r = line(in);
             if ("OK".equals(r)) {
-                String v = Trip.readFile(DIR + "version.txt");
+                String v = Trip.readFile(VER);
                 return new StringBuffer("OK: ESP zaktualizowane do ").append(v == null ? "?" : v.trim())
                     .append(" - uruchamia sie ponownie (ok. 10 s)").toString();
             }

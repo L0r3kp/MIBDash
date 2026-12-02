@@ -1,0 +1,26 @@
+MIBDash - symulator licznika na PC
+==================================
+Prawdziwy kod MIBDash (menu, ekrany, koder obrazu) uruchomiony na laptopie.
+Okno pokazuje to, co bylby na liczniku w oknie NAV. Udawany modul
+MIBDash OBD wysyla wartosci z suwakow, tak jak prawdziwy przez Wi-Fi.
+
+Wymaga: Java 8 lub nowsza (np. Temurin JRE z https://adoptium.net).
+Start: dwuklik Symulator.bat (Windows) albo
+       java -Dmibdash.root=dane -jar MIBDash_Symulator.jar
+
+Klawisze (zamiast kierownicy):
+  Strzalka gora / dol      obrot rolki
+  Enter                    klikniecie rolki
+  Spacja (przytrzymaj)     przytrzymanie rolki (otwiera / zamyka menu)
+  Backspace                przycisk listy (wstecz)
+
+Panel na dole: obroty, predkosc, temperatury, doladowanie, napiecie, DPF,
+typ wypalania, rodzaj auta (diesel/benzyna, automat/manual), odlaczenie
+modulu ("--"), jazda automatyczna. Odczyt bledow i pomiar osiagow
+dostaja przykladowe odpowiedzi.
+
+Pliki (ustawienia, rekordy, logi) sa w folderze dane - jak /mnt/persist
+i /tmp na MMI.
+
+Uwaga: szybkosc animacji na laptopie jest wieksza niz na MMI. Wyglad i
+uklad ekranow sa takie same.

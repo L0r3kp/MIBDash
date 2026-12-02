@@ -25,7 +25,7 @@ import java.io.FileOutputStream;
  * Java 1.2 class library and language only (the unit's J9).
  */
 final class Perf {
-    static final String FILE = "/mnt/persist/mibdash/perf.txt";
+    static final String FILE = Root.f("/mnt/persist/mibdash/perf.txt");
 
     static final int OFF = 0;
     static final int WAIT = 1;

@@ -13,7 +13,7 @@ import java.io.FileOutputStream;
  * Java 1.2 class library and language only (the unit's J9).
  */
 final class Settings {
-    static final String FILE = "/mnt/persist/mibdash/settings.txt";
+    static final String FILE = Root.f("/mnt/persist/mibdash/settings.txt");
 
     static final int ACCENT = 0;
     static final int SKIN = 1;

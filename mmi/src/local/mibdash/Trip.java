@@ -23,7 +23,7 @@ import java.io.FileOutputStream;
  * Java 1.2 class library and language only (the unit's J9).
  */
 final class Trip {
-    static final String FILE = "/mnt/persist/mibdash/trip.txt";
+    static final String FILE = Root.f("/mnt/persist/mibdash/trip.txt");
     static final int NONE = Integer.MIN_VALUE;
 
     static final int ID = 0;

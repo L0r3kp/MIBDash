@@ -31,8 +31,8 @@ import java.util.zip.GZIPInputStream;
  * Java 1.2 class library and language only (the unit's J9).
  */
 final class Screen {
-    static final String DIR = "/mnt/persist/mibdash/";
-    static final String FONT_FILE = "/mnt/persist/mibdash/font.bin";
+    static final String DIR = Root.f("/mnt/persist/mibdash/");
+    static final String FONT_FILE = Root.f("/mnt/persist/mibdash/font.bin");
 
     static final int MAIN = 0;
     static final int ENGINE = 1;
@@ -439,7 +439,8 @@ final class Screen {
     static final int CWIN_MX0 = 10;
     static final int CWIN_MX1 = 40;
     /* Slide: pixels per picture (even; sum 192 = the window), ease in/out. */
-    private static final int[] SLIDE = {4, 8, 12, 16, 20, 24, 24, 24, 20, 16, 12, 8, 4};
+    // beta3: 9 pictures instead of 13 (same 192 px), ~0.4 s instead of ~0.6 s on the car
+    private static final int[] SLIDE = {8, 16, 24, 32, 32, 32, 24, 16, 8};
 
     /* ------------------------------------------------------------ state */
 
