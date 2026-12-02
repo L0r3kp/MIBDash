@@ -6,7 +6,7 @@ Dane silnika na żywo, stan filtra DPF, odczyt błędów i pomiar osiągów na w
 
 > 🇬🇧 [English summary below](#english)
 
-> ⚠️ **Wersja 1.0-beta1 – testy.** Część MMI (menu, instalator z karty SD, ekran w GEM) działa w aucie autora. **Program modułu ESP32 i instrukcja jego złożenia pojawią się w repozytorium wkrótce** – bez modułu menu nie dostaje danych z auta. Paczki do pobrania: zakładka [Releases](../../releases) (po zakończeniu testów).
+> ⚠️ **Wersja 1.0-beta2 – testy.** Część MMI (menu, instalator z karty SD, ekran w GEM) działa w aucie autora. **Program modułu ESP32 i instrukcja jego złożenia pojawią się w repozytorium wkrótce** – bez modułu menu nie dostaje danych z auta. Paczki do pobrania: zakładka [Releases](../../releases) (po zakończeniu testów).
 
 ---
 
@@ -75,16 +75,17 @@ Moduł tylko **czyta** dane ze sterowników (oraz kasuje błędy na wyraźne pol
 Bez SSH, bez M.I.B. i bez toolboxa – tylko karta SD:
 1. Zawartość paczki `karta_SD` (plik `metainfo2.txt` + folder `MIBDash`) na kartę SD (FAT32), karta do gniazda SD1.
 2. Wejdź do czerwonego menu serwisowego (REM – Red Engineering Menu): przy włączonym zapłonie i w pełni uruchomionym MMI **przytrzymaj jednocześnie lewy górny przycisk przy pokrętle i przycisk BACK** przez kilka sekund, aż pojawi się ekran z czerwonymi napisami (Audi A6/A7 C7 FL).
-3. W REM wybierz *Software updates/versions* (w polskim MMI: *Aktualiz. oprogram.*) → **Update** (prawy dolny róg ekranu) → karta **SD 1** → **MIBDash 1.0-beta1** → uruchom aktualizację i poczekaj do końca. Na liście modułów MIBDash pokaże **OK** – wybierz **Kontynuuj**.
+3. W REM wybierz *Software updates/versions* (w polskim MMI: *Aktualiz. oprogram.*) → **Update** (prawy dolny róg ekranu) → karta **SD 1** → **MIBDash 1.0-beta2** → uruchom aktualizację i poczekaj do końca. Na liście modułów MIBDash pokaże **OK** – wybierz **Kontynuuj**.
 4. MMI uruchomi się ponownie. Po restarcie wybierz **Przerwij** przy sprawdzaniu wersji.
 5. Gdy MMI w pełni się uruchomi, zrób reset MMI: **przytrzymaj jednocześnie MENU, środkowe pokrętło i prawy górny przycisk przy pokrętle**, aż ekran zgaśnie. Dopiero po tym restarcie MIBDash zaczyna działać.
 
 Instalator najpierw sprawdza zgodność (oprogramowanie MMI, pliki systemowe, komplet plików, wolne miejsce) i nic nie zmienia, jeśli coś się nie zgadza. Kopię zapasową tego, co zmienia, zapisuje na kartę (`MIBDash_backup`). Ponowna instalacja działa jak aktualizacja – ustawienia i rekordy zostają. Bezpiecznik startu: dwa nieudane starty z rzędu i MMI uruchamia się bez MIBDash.
 
 Po instalacji w zielonym menu (GEM – Green Engineering Menu): **przytrzymaj jednocześnie lewy dolny przycisk przy pokrętle i przycisk BACK** przez kilka sekund → **mibdash**:
-- status, menu na liczniku wł./wył., zapis logów na kartę SD,
-- ustawienia auta (skrzynia automat/manual, rodzaj silnika),
+- status, menu na liczniku wł./wył., zapis logów na kartę SD (razem z logiem modułu ESP),
+- ustawienia auta (skrzynia automat/manual, diesel/benzyna – benzyna chowa kartę DPF),
 - zmiana utworu rolką wł./wył., aktualizacja programu modułu ESP z karty (przez Wi-Fi),
+- tryb testowy: menu na liczniku bez modułu ESP (do restartu MMI) – do sprawdzenia instalacji i menu bez kostki,
 - **odinstalowanie** w dwóch krokach – MMI wraca do stanu fabrycznego.
 
 Odinstalować można też z karty: pusty plik `UNINSTALL.txt` w folderze `MIBDash` i ponowne Update z SD.

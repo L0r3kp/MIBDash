@@ -1,4 +1,4 @@
-package local.cmprobe;
+package local.mibdash;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -16,7 +16,7 @@ import java.net.DatagramSocket;
  *   rpm              engine speed
  *   spd              vehicle speed, km/h
  *   n                packet number (for the log)
- *   menu=on          switch the roller menu on (as "cmprobe.sh menu-on")
+ *   menu=on          switch the roller menu on (as "mibdash.sh menu-on")
  * Unknown keys are ignored; a value missing from a packet keeps its last
  * value. Values older than 3 seconds count as unknown (the page shows "--").
  *
@@ -328,7 +328,7 @@ final class Obd implements Runnable {
         }
     }
 
-    /* "menu=on" from the ESP32: the same as "cmprobe.sh menu-on" (a file in
+    /* "menu=on" from the ESP32: the same as "mibdash.sh menu-on" (a file in
      * /tmp, so it is gone after every MMI restart until the ESP32 asks again). */
     private static void enableMenu(String from) {
         File f = new File(Menu.ENABLE);

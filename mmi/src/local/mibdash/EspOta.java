@@ -1,4 +1,4 @@
-package local.cmprobe;
+package local.mibdash;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -71,8 +71,10 @@ final class EspOta implements Runnable {
         if (a == null) {
             return "BLAD: ESP nie jest polaczone z MMI";
         }
+        // A known speed above 0 stops it here; an unknown one (no fresh
+        // reading) is left to the ESP32, which checks the standstill itself.
         int spd = Obd.get(Obd.SPD);
-        if (spd != 0) {
+        if (spd != 0 && spd != Integer.MIN_VALUE) {
             return "BLAD: auto musi stac (zaplon wlaczony, 0 km/h)";
         }
         long size = bin.length();

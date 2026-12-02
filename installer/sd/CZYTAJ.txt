@@ -1,4 +1,4 @@
-MIBDash 1.0-beta1 - karta SD do instalacji przez Red Engineering Menu (REM)
+MIBDash @VERSION@ - karta SD do instalacji przez Red Engineering Menu (REM)
 ==========================================================================
 Na karcie (FAT32) w glownym folderze musza byc: metainfo2.txt i folder MIBDash.
 
@@ -20,16 +20,22 @@ Ponowna instalacja na zainstalowany MIBDash jest bezpieczna: dziala jak
 aktualizacja, ustawienia i rekordy zostaja.
 
 ODINSTALOWANIE
-- w MMI: GEM > MIBDash > MIBDashUsun > krok 1, potem w ciagu 60 s krok 2, albo
+- w MMI: GEM > MIBDash > MIBDash_odinstaluj > krok 1, potem w ciagu 60 s krok 2, albo
 - z karty: utworz w folderze MIBDash pusty plik UNINSTALL.txt i zrob Update
   jak przy instalacji (potem USUN ten plik z karty).
 
 LOGI DLA AUTORA
 - GEM > MIBDash > 4. Zapisz logi na karte SD (folder MIBDash_logs), albo
 - z karty: plik LOGS.txt w folderze MIBDash + Update (potem usun plik).
+W logach jest tez log modulu ESP (esp.log), jesli ESP jest polaczone z MMI.
+
+TEST BEZ MODULU ESP
+GEM > MIBDash > MIBDash_opcje > 5. Test: menu bez modulu ESP. Menu na liczniku
+dziala do najblizszego restartu MMI (przytrzymaj rolke na zakladce NAV);
+parametry pokazuja "--" - to normalne bez modulu.
 
 Program ESP (moduł w OBD): nowa wersja jest na tej karcie. Po instalacji:
-GEM > MIBDash > MIBDashOpcje > 4. Wgraj nowy program do ESP (auto stoi).
+GEM > MIBDash > MIBDash_opcje > 4. Wgraj nowy program do ESP (auto stoi).
 Pierwsza wersja z ta funkcja (1.0-beta1) musi byc wgrana kablem USB.
 
 Uzyto: naglowek metainfo2 z MQB Coding MIB2 Toolbox (MIT, mib2-toolbox.LICENSE.txt),

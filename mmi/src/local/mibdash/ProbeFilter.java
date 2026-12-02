@@ -1,4 +1,4 @@
-package local.cmprobe;
+package local.mibdash;
 
 import de.esolutions.fw.util.commons.job.BaseJobFilter;
 import de.esolutions.fw.util.commons.job.Job;

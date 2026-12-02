@@ -1,4 +1,4 @@
-package local.cmprobe;
+package local.mibdash;
 
 import java.io.DataInputStream;
 import java.io.FileInputStream;
@@ -93,6 +93,15 @@ final class Screen {
     static final int CAR_DPF = 1;
     static final int CAR_STATS = 2;
     static final int CAR_PAGES = 3;
+
+    /* beta2: a petrol engine has no DPF page; dots and numbers count 2 pages. */
+    static int carPages() {
+        return Car.petrol() ? CAR_PAGES - 1 : CAR_PAGES;
+    }
+
+    static int carPos(int page) {
+        return Car.petrol() && page > CAR_DPF ? page - 1 : page;
+    }
 
     /* Texts, [language][id]: 0 Polish, 1 English. */
     static final int T_ENGINE = 0;
@@ -213,6 +222,8 @@ final class Screen {
     static final int T_TYPE_OBD7 = 150;
     static final int T_CLR_COND = 151;
     static final int T_CLR_COND2 = 152;
+    static final int T_PETROL_D1 = 153;  // beta2: petrol engine, no DPF
+    static final int T_PETROL_D2 = 154;
 
     private static final String[][] TEXT = {
         {
@@ -294,6 +305,8 @@ final class Screen {
             "Kod OBD – oczekujący (tryb 07)",
             "Zgaś silnik i skasuj ponownie",
             "Silnik i skrzynia kasują błędy tylko przy zgaszonym silniku (zapłon włączony).",
+            "Silnik: temperatury, doładowanie, obroty",
+            "Karty: silnik, statystyki",
         },
         {
             "ENGINE", "TETRIS", "SETTINGS",
@@ -374,6 +387,8 @@ final class Screen {
             "OBD code – pending (mode 07)",
             "Switch the engine off and clear again",
             "Engine and gearbox clear codes only with the engine off (ignition on).",
+            "Engine: temperatures, boost, rpm",
+            "Pages: engine, trip stats",
         },
     };
 
@@ -582,6 +597,8 @@ final class Screen {
         if (view == MAIN && arg == M_PERF || view == PERF && (arg >> 12) == P_MENU) {
             version += Perf.version() << 12; // records
         }
+        version += (Car.manual() ? 1 : 0) << 24;   // beta2: car setting changed in GEM
+        version += (Car.petrol() ? 1 : 0) << 25;
         int key = view == TETRIS ? 0 : arg;
         if (view == baseView && key == baseArg && version == baseVersion) {
             return false;
@@ -748,7 +765,7 @@ final class Screen {
         int x = 326;
         int tx = MAIN_TEXT[idx];
         left(tx == -2 ? t(T_PERF_MAIN) : tx < 0 ? t(T_ERR_MAIN) : t(T_MAIN_TITLE + tx), F_HEAD, x, 84, C_TEXT);
-        left(tx == -2 ? t(T_PERF_D1) : tx < 0 ? t(T_ERR_D1) : t(T_MAIN_D1 + tx), F_VALUE, x, 124, C_DIM);
+        left(tx == -2 ? t(T_PERF_D1) : tx < 0 ? t(T_ERR_D1) : tx == 0 && Car.petrol() ? t(T_PETROL_D1) : t(T_MAIN_D1 + tx), F_VALUE, x, 124, C_DIM);
         String d2;
         if (idx == M_PERF) {
             int b = Perf.record(Perf.B100);
@@ -762,7 +779,7 @@ final class Screen {
         } else if (idx == M_ERR) {
             d2 = errSummary();
         } else if (idx == M_CAR) {
-            d2 = t(T_MAIN_D2);
+            d2 = t(Car.petrol() ? T_PETROL_D2 : T_MAIN_D2);
         } else if (idx == M_GAMES) {
             StringBuffer b = new StringBuffer(t(T_BEST_SHORT));
             b.append(": ").append(Game.best());
@@ -794,7 +811,7 @@ final class Screen {
     }
 
     private void engineBase() {
-        frame(t(T_ENGINE), CAR_ENGINE, CAR_PAGES, T_HINT_CAR);
+        frame(t(T_ENGINE), carPos(CAR_ENGINE), carPages(), T_HINT_CAR);
         int n = tiles();
         for (int i = 0; i < n; i++) {
             int x = tileX(i, n);
@@ -849,7 +866,7 @@ final class Screen {
      * differential pressure, temperatures before and after the filter.
      * Values the ESP32 does not send show "--". */
     private void dpfBase() {
-        frame(t(T_DPF), CAR_DPF, CAR_PAGES, T_HINT_CAR);
+        frame(t(T_DPF), carPos(CAR_DPF), carPages(), T_HINT_CAR);
         for (int i = 0; i < 3; i++) {
             int x = TILE_X0 + i * (TILE_W + TILE_GAP);
             panel(x, 54, x + TILE_W, 136, true, false);
@@ -1002,7 +1019,7 @@ final class Screen {
     /* -------------------------------------------------- trip statistics */
 
     private void statsBase() {
-        frame(t(T_STATS), CAR_STATS, CAR_PAGES, T_HINT_CAR);
+        frame(t(T_STATS), carPos(CAR_STATS), carPages(), T_HINT_CAR);
         for (int i = 0; i < 3; i++) {
             int x = TILE_X0 + i * (TILE_W + TILE_GAP);
             panel(x, 54, x + TILE_W, 126, true, false);
@@ -1013,7 +1030,9 @@ final class Screen {
         rect(400, 136, 1, 90, C_SEP, 255);
         for (int r = 0; r < 4; r++) {
             int y = 136 + r * 24;
-            left(t(T_DIST + r), F_VALUE, TILE_X0 + 14, y + 2, C_DIM);
+            if (r < 3 || !Car.petrol()) {
+                left(t(T_DIST + r), F_VALUE, TILE_X0 + 14, y + 2, C_DIM);
+            }
             if (r < 3 || !Car.manual()) {
                 left(t(T_DIST + 4 + r), F_VALUE, 414, y + 2, C_DIM);
             }
@@ -1074,12 +1093,14 @@ final class Screen {
         v[7] = degrees(Trip.get(Trip.GBX));
         for (int r = 0; r < 4; r++) {
             int y = 136 + r * 24;
-            right(v[r], F_TITLE, 386, y, C_TEXT);
+            if (r < 3 || !Car.petrol()) {
+                right(v[r], F_TITLE, 386, y, C_TEXT);
+            }
             if (r < 3 || !Car.manual()) {
                 right(v[4 + r], F_TITLE, x1 - 14, y, C_TEXT);
             }
         }
-        if (regen != Trip.NONE && regen >= 30) {
+        if (regen != Trip.NONE && regen >= 30 && !Car.petrol()) {
             right(v[3], F_TITLE, 386, 136 + 3 * 24, C_AMBER);
         }
     }

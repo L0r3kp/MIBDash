@@ -1,4 +1,4 @@
-package local.cmprobe;
+package local.mibdash;
 
 import java.io.FileOutputStream;
 

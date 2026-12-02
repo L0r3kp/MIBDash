@@ -1,4 +1,4 @@
-package local.cmprobe;
+package local.mibdash;
 
 import java.io.File;
 import java.lang.reflect.Constructor;
@@ -10,7 +10,7 @@ import java.lang.reflect.Method;
  * 1. Watches which screen the HMI shows on each terminal (0 = centre
  *    screen, 1 = cluster) and which app has the focus there, and logs every
  *    change, to find how "cluster on the Media tab, source BT" looks.
- * 2. "sh cmprobe.sh bt-next" / "bt-prev" (a file in /tmp) makes it post the
+ * 2. "sh mibdash.sh bt-next" / "bt-prev" (a file in /tmp) makes it post the
  *    same key the console next / previous buttons give (key 14 / 13,
  *    source 1, terminal 0: press, then release), exactly as the HMI's own
  *    keyboard listener posts them. The roller is not touched yet.
@@ -25,7 +25,8 @@ final class Bt implements Runnable {
     static final int KEY_PREV = 13;
     /* P6f: the cluster's Media tab (seen in the car: Media 190135, Phone
      * 190172, NAV 190139, trip computer = no HMI screen). */
-    static final int[] MEDIA_SCREENS = {190135};
+    // 1.0-beta1a: 190136 - the same Media tab, seen 2.12 with BT music playing
+    static final int[] MEDIA_SCREENS = {190135, 190136};
     /* P6h: the cluster's NAV tab, where our menu and the map are. */
     static final int NAV_SCREEN = 190139;
     /* Roller -> track change off while this file exists. */
@@ -79,7 +80,7 @@ final class Bt implements Runnable {
     static void init(Object framework, Object hmiService) {
         fw = framework;
         hmi = hmiService;
-        worker = new Thread(new Bt(), "cmprobe-bt");
+        worker = new Thread(new Bt(), "mibdash-bt");
         worker.setDaemon(true);
         worker.start();
     }

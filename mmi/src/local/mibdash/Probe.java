@@ -1,4 +1,4 @@
-package local.cmprobe;
+package local.mibdash;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -16,21 +16,21 @@ import de.audi.atip.hmi.event.KeyEvent;
  * (Menu, active only while /tmp/mibdash.enable exists) may keep roller events
  * from the HMI; the recorder below only reads.
  *
- *   touch /tmp/cmprobe.enable   start recording (up to 10 minutes)
- *   rm /tmp/cmprobe.enable      stop recording
- *   /tmp/cmprobe/report.txt     the events
- *   /mnt/persist/cmprobe.log    what the probe itself did (kept across restarts)
+ *   touch /tmp/mibdash.record   start recording (up to 10 minutes)
+ *   rm /tmp/mibdash.record      stop recording
+ *   /tmp/mibdash_rec/report.txt     the events
+ *   /mnt/persist/mibdash/probe.log    what the probe itself did (kept across restarts)
  *
  * Java 1.2 class library and language only (the unit's J9): no
  * StringBuilder, string "+", boxing or class literals.
  */
 public final class Probe implements Runnable {
-    static final String DIR = "/tmp/cmprobe";
-    static final String REPORT = "/tmp/cmprobe/report.txt";
+    static final String DIR = "/tmp/mibdash_rec";
+    static final String REPORT = "/tmp/mibdash_rec/report.txt";
     static final String STATUS = "/mnt/persist/mibdash/probe.log";
     static final String STATUS_OLD = "/mnt/persist/mibdash/probe.log.old";
     static final long MAX_STATUS_BYTES = 16L * 1024L;
-    static final String ENABLE = "/tmp/cmprobe.enable";
+    static final String ENABLE = "/tmp/mibdash.record";
     static final String BOOT_FLAG = "/mnt/persist/mibdash/starting";
     static final String FAIL1 = "/mnt/persist/mibdash/fail1";
     static final long CONFIRM_MS = 2L * 60L * 1000L;
@@ -72,7 +72,7 @@ public final class Probe implements Runnable {
         status("green menu bundle started; boot confirmed only after 2 minutes up");
     }
 
-    /* Boot guard (P3g): lsd.sh leaves cmprobe.starting at every start with the
+    /* Boot guard (P3g): lsd.sh leaves mibdash/starting at every start with the
      * probe; a start that never gets here (2 minutes up) counts as failed,
      * and two failed starts in a row make lsd.sh start the HMI without it. */
     private static void confirmBoot() {
@@ -159,6 +159,7 @@ public final class Probe implements Runnable {
             try {
                 Bt.service(System.currentTimeMillis());   // P6e test: BT track change
                 EspOta.service();                           // MIBDash: ESP32 update from the SD card
+                EspLog.service();                           // beta2: ESP log for "Save logs"
             } catch (Throwable t) {
                 status("bt error", t);
             }
@@ -238,8 +239,8 @@ public final class Probe implements Runnable {
         StringBuffer b = new StringBuffer();
         b.append("=== recording started t=").append(System.currentTimeMillis()).append('\n');
         appendReport(b.toString());
-        status(new File(REPORT).exists() ? "recording to /tmp/cmprobe/report.txt"
-                : "recording, but /tmp/cmprobe/report.txt could not be written");
+        status(new File(REPORT).exists() ? "recording to /tmp/mibdash_rec/report.txt"
+                : "recording, but /tmp/mibdash_rec/report.txt could not be written");
     }
 
     void stopRecording(String why) {

@@ -43,7 +43,7 @@ OLD_TAG='#CMPROBE'
 JXE_LINE='BOOTCLASSPATH="$BOOTCLASSPATH:$LSD_DIR/lsd.jxe"'
 # files copied to $HOME_DIR (the jar goes to $JAR)
 FILES="mibdash.sh menu.sh skin0.yuv.gz skin1.yuv.gz skin2.yuv.gz font.bin dtc.txt gal_dualscreen.conf stream-player.NOTICE.txt stream-player.LICENSE.txt"
-GEM_SCRIPTS="esp_update status menu_on menu_off savelogs car_auto car_manual car_diesel car_petrol car_30tdi car_20tdi car_show bt_on bt_off arm uninstall_arm uninstall_now"
+GEM_SCRIPTS="esp_update status menu_on menu_off savelogs car_auto car_manual car_diesel car_petrol car_30tdi car_20tdi car_show bt_on bt_off test_menu arm uninstall_arm uninstall_now"
 # kept across updates, and taken over from the test versions (ClusterMap P2-P6)
 KEEP="settings.txt perf.txt trip.txt last.txt tetris_best.txt bt_roller.off menu.off car.txt"
 OLD_DIR=$PERSIST/cmmenu
@@ -261,9 +261,9 @@ do_uninstall() {
     [ -x "$HOME_DIR/menu.sh" ] && sh "$HOME_DIR/menu.sh" hide
     rm -rf "$HOME_DIR" "$OLD_DIR"
     rm -f "$PERSIST/cmprobe.sh" "$PERSIST/cmprobe_p2.jar" "$PERSIST/cmprobe.starting" "$PERSIST/cmprobe.fail1" "$PERSIST/cmprobe.disabled" "$PERSIST/cmprobe.log" "$PERSIST/cmprobe.log.old"
-    rm -f /tmp/mibdash.enable /tmp/mibdash.uninstall
+    rm -f /tmp/mibdash.enable /tmp/mibdash.testmode /tmp/mibdash.uninstall
     sync
-    say "odinstalowano. Zrestartuj MMI (MENU + prawy gorny przycisk)."
+    say "odinstalowano. Zrestartuj MMI (MENU + srodkowe pokretlo + prawy gorny przycisk)."
     echo "MIBDASH_UNINSTALL_OK"
 }
 
@@ -281,7 +281,8 @@ do_status() {
     [ -f "$HOME_DIR/esp/result.txt" ] && echo "ostatnia aktualizacja ESP: $(cat "$HOME_DIR/esp/result.txt")"
     [ -x "$HOME_DIR/bin/stream-player" ] || echo "BRAK odtwarzacza: $HOME_DIR/bin/stream-player"
     [ -f /eso/lib/gal_dualscreen/gal_dualscreen.conf ] && echo "ClusterMap: zainstalowany (moze zostac)"
-    if [ -f /tmp/mibdash.enable ]; then echo "ESP: polaczony od startu"; else echo "ESP: brak polaczenia od startu"; fi
+    if [ -f /tmp/mibdash.testmode ]; then echo "TRYB TESTOWY: menu wlaczone bez ESP (do restartu MMI)"
+    elif [ -f /tmp/mibdash.enable ]; then echo "ESP: polaczony od startu"; else echo "ESP: brak polaczenia od startu"; fi
     echo "--- ostatnie wpisy ($HOME_DIR/probe.log)"
     tail -n 8 "$HOME_DIR/probe.log" 2>/dev/null
 }
@@ -303,8 +304,14 @@ do_savelogs() {
         D=$c/MIBDash_logs/$N
     fi
     mkdir -p "$D" || { echo "Nie da sie zapisac na karcie: $D"; exit 0; }
+    # beta2: the ESP32's own log, fetched over Wi-Fi by MIBDash.jar (EspLog)
+    rm -f /tmp/mibdash_esp.done /tmp/mibdash_esp.log; : > /tmp/mibdash.esplog
+    w=0
+    while [ ! -f /tmp/mibdash_esp.done ] && [ $w -lt 10 ]; do sleep 1; w=$((w + 1)); done
+    [ -f /tmp/mibdash_esp.done ] || echo "MIBDash nie odpowiedzial (czy dziala?) - brak logu ESP" > /tmp/mibdash_esp.log
+    rm -f /tmp/mibdash.esplog
     do_status > "$D/status.txt" 2>&1
-    for f in /tmp/mibdash.log /tmp/mibdash_obd.log /tmp/mibdash_script.log /tmp/mibdash_player.log \
+    for f in /tmp/mibdash.log /tmp/mibdash_obd.log /tmp/mibdash_script.log /tmp/mibdash_player.log /tmp/mibdash_esp.log \
              /tmp/mibdash.log.old /tmp/mibdash_obd.log.old "$HOME_DIR/probe.log" "$HOME_DIR/probe.log.old" \
              "$HOME_DIR/car.txt" "$HOME_DIR/settings.txt" "$HOME_DIR/trip.txt" "$HOME_DIR/perf.txt"; do
         # no VIN / IMSI / long numbers in what testers send
@@ -339,6 +346,10 @@ case "$1" in
     status) do_status ;;
     menu-on) rm -f "$HOME_DIR/menu.off"; sync; say "menu na liczniku: WLACZONE" ;;
     menu-off) : > "$HOME_DIR/menu.off"; sync; [ -x "$HOME_DIR/menu.sh" ] && sh "$HOME_DIR/menu.sh" hide; say "menu na liczniku: WYLACZONE (mapa zostaje)" ;;
+    test-menu)
+        # menu without the ESP32, until the next MMI restart (/tmp is RAM)
+        rm -f "$HOME_DIR/menu.off"; : > /tmp/mibdash.testmode; : > /tmp/mibdash.enable
+        say "menu WLACZONE bez ESP (test do restartu MMI): przytrzymaj rolke na zakladce NAV; parametry pokaza --" ;;
     bt-roller-on|bt-on) rm -f "$HOME_DIR/bt_roller.off"; sync; say "zmiana utworu rolka: WLACZONA" ;;
     bt-roller-off|bt-off) : > "$HOME_DIR/bt_roller.off"; sync; say "zmiana utworu rolka: WYLACZONA" ;;
     car-auto) set_car gearbox auto ;;

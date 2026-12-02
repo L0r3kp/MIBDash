@@ -1,4 +1,4 @@
-package local.cmprobe;
+package local.mibdash;
 
 /*
  * Small H.264 writer for the live page, Baseline profile, CAVLC, no

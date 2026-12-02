@@ -6,7 +6,7 @@ import de.audi.atip.base.IFrameworkAccess;
 import de.audi.tghu.development.app.AppActivator;
 import de.audi.tghu.development.hmi.HMIActivator;
 import de.audi.tghu.development.sm.SMActivator;
-import local.cmprobe.Probe;
+import local.mibdash.Probe;
 import org.osgi.framework.BundleActivator;
 import org.osgi.framework.BundleContext;
 

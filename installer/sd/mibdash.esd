@@ -29,7 +29,7 @@ script
     label   "4. Zapisz logi na karte SD"
 
 ###########################################################################################
-screen MIBDashAuto MIBDash
+screen MIBDash_auto MIBDash
 
 script
     value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_show.sh"
@@ -49,7 +49,7 @@ script
 
 script
     value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_petrol.sh"
-    label   "5. Silnik benzynowy"
+    label   "5. Silnik benzynowy (bez karty DPF)"
 
 script
     value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_30tdi.sh"
@@ -60,7 +60,7 @@ script
     label   "7. Silnik 2.0 TDI"
 
 ###########################################################################################
-screen MIBDashOpcje MIBDash
+screen MIBDash_opcje MIBDash
 
 script
     value   sys 1 0x0100 "/mnt/persist/mibdash/gem/bt_on.sh"
@@ -78,8 +78,12 @@ script
     value   sys 1 0x0100 "/mnt/persist/mibdash/gem/esp_update.sh"
     label   "4. Wgraj nowy program do ESP (auto stoi, zaplon wlaczony)"
 
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/test_menu.sh"
+    label   "5. Test: menu bez modulu ESP (do restartu MMI)"
+
 ###########################################################################################
-screen MIBDashUsun MIBDash
+screen MIBDash_odinstaluj MIBDash
 
 keyValue
     value   String sys 0x00000000 0

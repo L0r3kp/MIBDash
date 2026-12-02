@@ -1,4 +1,4 @@
-package local.cmprobe;
+package local.mibdash;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -162,9 +162,9 @@ final class Menu {
             return backKey(id);
         }
         if (k.getKeyCode() != ROLLER_CODE || k.getKeySource() != ROLLER_SOURCE) {
-            // P5a: other keys only noted (to find the steering wheel list
-            // button), never kept from the HMI
-            if (otherLogged < 300) {
+            // P5a: other keys only noted, never kept from the HMI. beta2: only
+            // steering wheel keys (MMI knob and console buttons filled the log)
+            if (k.getKeySource() == ROLLER_SOURCE && otherLogged < 100) {
                 otherLogged++;
                 StringBuffer o = new StringBuffer(64);
                 o.append("other key id=").append(id)
@@ -495,7 +495,7 @@ final class Menu {
             mainIdx = v[1];
         }
         if (v[2] >= 0 && v[2] < Screen.CAR_PAGES) {
-            carSub = v[2];
+            carSub = v[2] == Screen.CAR_DPF && Car.petrol() ? Screen.CAR_ENGINE : v[2];
         }
         if (v[3] >= 0 && v[3] < 2) {
             gamesSel = v[3];
@@ -671,6 +671,9 @@ final class Menu {
         }
         if (view == ENGINE) {
             carSub = (carSub + d + Screen.CAR_PAGES) % Screen.CAR_PAGES;
+            if (carSub == Screen.CAR_DPF && Car.petrol()) {
+                carSub = (carSub + d + Screen.CAR_PAGES) % Screen.CAR_PAGES;   // beta2: no DPF page
+            }
             return d < 0 ? "roller up: vehicle data page" : "roller down: vehicle data page";
         }
         if (view == GAMES) {
@@ -716,6 +719,9 @@ final class Menu {
             return gamesSel;
         }
         if (view == ENGINE) {
+            if (carSub == Screen.CAR_DPF && Car.petrol()) {
+                carSub = Screen.CAR_ENGINE;   // switched to petrol while on the DPF page
+            }
             return carSub;
         }
         if (view == TETRIS) {
@@ -756,7 +762,7 @@ final class Menu {
         boolean perfShown;
         boolean enabledNow = enabled();
         int spd = Obd.get(Obd.SPD);
-        int regen = Screen.regenKind() == 2 ? 2 : 0;   // only an active regeneration warns
+        int regen = Screen.regenKind() == 2 && !Car.petrol() ? 2 : 0;   // only an active regeneration warns; petrol: no DPF
         String warnLog = null;
         synchronized (M) {
             doRead = readWanted;
@@ -849,8 +855,10 @@ final class Menu {
         }
         // main screen to main screen, vehicle data page to page: slide
         if ((target == MAIN || target == ENGINE) && sentView == target && arg != sentArg) {
-            int n = target == MAIN ? Screen.MAINS : Screen.CAR_PAGES;
-            int dir = arg == (sentArg + 1) % n ? 1 : -1;
+            int n = target == MAIN ? Screen.MAINS : Screen.carPages();
+            int a = target == MAIN ? arg : Screen.carPos(arg);
+            int sa = target == MAIN ? sentArg : Screen.carPos(sentArg);
+            int dir = a == (sa + 1) % n ? 1 : -1;
             try {
                 if (screen.slideStart(target, arg, dir)) {
                     long t0 = System.currentTimeMillis();

@@ -23,7 +23,8 @@ cp LICENSE $F/stream-player.LICENSE.txt
 for f in skin0.yuv.gz skin1.yuv.gz skin2.yuv.gz font.bin stream-player libdmdt_flush.so; do cp $A/$f $F/; done
 cp installer/sd/mibdash.esd $F/ ; cp installer/sd/mibdash.esd $CARD/MIBDash/GEM/
 cp installer/sd/finalScript.sh installer/sd/update_run.sh $CARD/MIBDash/final/
-cp installer/sd/mib2-toolbox.LICENSE.txt installer/sd/CZYTAJ.txt $CARD/MIBDash/
+cp installer/sd/mib2-toolbox.LICENSE.txt $CARD/MIBDash/
+sed "s/@VERSION@/$V/g" installer/sd/CZYTAJ.txt > $CARD/MIBDash/CZYTAJ.txt
 if [ -f $A/esp/firmware.bin ]; then
     mkdir -p $F/esp
     cp $A/esp/firmware.bin $A/esp/version.txt $F/esp/

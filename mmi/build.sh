@@ -6,14 +6,14 @@ set -e
 cd "$(dirname "$0")"   # mmi/
 rm -rf build/classes build/jar && mkdir -p build/classes build/jar
 javac -encoding UTF-8 --release 8 -nowarn -d build/classes -sourcepath src:stubs \
-    src/de/audi/tghu/development/Activator.java src/local/cmprobe/*.java
+    src/de/audi/tghu/development/Activator.java src/local/mibdash/*.java
 for f in $(find build/classes -name '*.class'); do
     java --add-exports java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED tools/StripFrames.java "$f"
 done
 # only our classes go in the jar (stubs are the unit's own)
-mkdir -p build/jar/de/audi/tghu/development build/jar/local/cmprobe
+mkdir -p build/jar/de/audi/tghu/development build/jar/local/mibdash
 cp build/classes/de/audi/tghu/development/Activator.class build/jar/de/audi/tghu/development/
-cp build/classes/local/cmprobe/*.class build/jar/local/cmprobe/
+cp build/classes/local/mibdash/*.class build/jar/local/mibdash/
 bad=0
 for f in $(find build/jar -name '*.class'); do
     out=$(javap -c -p -v "$f")
