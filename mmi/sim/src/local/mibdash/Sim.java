@@ -77,7 +77,8 @@ public final class Sim {
     }
 
     static long pressAt;
-    static boolean held;
+    static volatile boolean held;
+    static volatile int releaseSeq;
 
     static boolean key(java.awt.event.KeyEvent e) {
         int k = e.getKeyCode();
@@ -96,8 +97,19 @@ public final class Sim {
                 }
                 return true;
             case java.awt.event.KeyEvent.VK_SPACE:
-                if (down && !held) { held = true; pressAt = System.currentTimeMillis(); send(new KeyEvent(10401, 20, 4)); }
-                if (up && held) { held = false; send(new KeyEvent(10402, 20, 4)); }
+                // Linux key repeat sends release+press pairs: a release counts only
+                // when no new press follows within 60 ms
+                if (down) {
+                    releaseSeq++;
+                    if (!held) { held = true; pressAt = System.currentTimeMillis(); send(new KeyEvent(10401, 20, 4)); }
+                }
+                if (up && held) {
+                    final int seq = ++releaseSeq;
+                    new Thread(() -> {
+                        sleep(60);
+                        if (seq == releaseSeq && held) { held = false; send(new KeyEvent(10402, 20, 4)); }
+                    }).start();
+                }
                 return true;
             case java.awt.event.KeyEvent.VK_BACK_SPACE:
             case java.awt.event.KeyEvent.VK_ESCAPE:
@@ -302,6 +314,11 @@ public final class Sim {
             }
         };
         view.setPreferredSize(new Dimension(W * SCALE_PCT / 100, H * SCALE_PCT / 100));
+        // the keyboard needs a focus owner: the cluster view takes it (and again on a click)
+        view.setFocusable(true);
+        view.addMouseListener(new java.awt.event.MouseAdapter() {
+            public void mousePressed(java.awt.event.MouseEvent e) { view.requestFocusInWindow(); }
+        });
         view.setBackground(Color.BLACK);
 
         JPanel ctl = new JPanel(new GridLayout(0, 4, 8, 2));
@@ -351,6 +368,10 @@ public final class Sim {
         f.pack();
         f.setLocationRelativeTo(null);
         f.setVisible(true);
+        view.requestFocusInWindow();
+        f.addWindowFocusListener(new java.awt.event.WindowAdapter() {
+            public void windowGainedFocus(java.awt.event.WindowEvent e) { view.requestFocusInWindow(); }
+        });
     }
 
     interface IntSink { void set(int v); }
