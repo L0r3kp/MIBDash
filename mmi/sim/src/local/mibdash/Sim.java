@@ -64,8 +64,16 @@ public final class Sim {
         };
         final HMIService hmi = () -> admin;
         de.audi.tghu.development.hmi.HMIActivator.FW = (IFrameworkAccess) () -> hmi;
+        // the menu is on as soon as the module is heard; switch it on here too
+        new FileOutputStream(Menu.ENABLE).close();
         new de.audi.tghu.development.Activator().start(null);
         say("MIBDash uruchomiony. Przytrzymaj Spacje, zeby otworzyc menu.");
+        final String obdLog = Obd.LOG;
+        new Thread(() -> {
+            sleep(4000);
+            if (!new File(obdLog).exists() || new File(obdLog).length() == 0)
+                say("UWAGA: MIBDash nie odbiera danych z udawanego modulu (port UDP " + Obd.PORT + "). Szczegoly: dane\\tmp i dane\\mnt\\persist\\mibdash\\probe.log");
+        }).start();
     }
 
     // ---------------------------------------------------------------- keys

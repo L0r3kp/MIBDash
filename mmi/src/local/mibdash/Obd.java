@@ -27,7 +27,9 @@ import java.net.DatagramSocket;
  * Java 1.2 class library and language only (the unit's J9).
  */
 final class Obd implements Runnable {
-    static final int PORT = 49162; // in the stock pf.conf open range 49153:49162 (udp, from the hotspot)
+    // in the stock pf.conf open range 49153:49162 (udp, from the hotspot); the PC
+    // simulator uses 39162: Windows often reserves ports around 49162 (Hyper-V)
+    static final int PORT = Root.R != null ? 39162 : 49162;
     static final String LOG = Root.f("/tmp/mibdash_obd.log");
     static final long LOG_MAX = 256L * 1024L;
     static final long STALE_MS = 3000L;
