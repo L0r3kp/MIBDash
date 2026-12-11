@@ -6,7 +6,7 @@ Dane silnika na żywo, stan filtra DPF, temperatura oleju skrzyni, odczyt błęd
 
 > 🇬🇧 [English summary below](#english)
 
-📥 **Pobierz:** [Releases](../../releases) · 📖 **Instrukcja (PL/EN):** [MANUAL.md](MANUAL.md)
+📥 **Pobierz:** [Releases](../../releases) · 📖 **Instrukcja (PL/EN):** [INSTRUKCJA.md](INSTRUKCJA.md)
 
 ---
 
@@ -74,7 +74,7 @@ Moduł tylko **czyta** dane ze sterowników (kody błędów kasuje wyłącznie n
 4. Po uruchomieniu MMI zrób reset: MENU + środkowe pokrętło + prawy górny przycisk.
 5. Połącz moduł z hotspotem MMI (sieć MIBDash-OBD-XXXX, strona mibdashobd.local).
 
-Pełna instrukcja, ustawienia w zielonym menu (GEM), odinstalowanie i rozwiązywanie problemów: **[MANUAL.md](MANUAL.md)**.
+Pełna instrukcja, ustawienia w zielonym menu (GEM), odinstalowanie i rozwiązywanie problemów: **[INSTRUKCJA.md](INSTRUKCJA.md)**.
 
 ---
 
@@ -114,7 +114,7 @@ Jeśli MIBDash Ci się przydaje, możesz postawić kawę – datki idą na sprz�
 
 **MIBDash** shows live engine data, DPF status, gearbox oil temperature, fault codes and a performance timer on the virtual cockpit of the Audi A6/A7 C7 FL with the factory MMI. The **MIBDash OBD** module in the OBD port reads the car and sends the data over Wi-Fi to the MMI, which draws its own screens in the cluster's NAV tab. Everything is controlled with the steering wheel roller. Bonus: a VU meter on the Media screen and Bluetooth track skipping with the roller.
 
-- **Download:** [Releases](../../releases) · **Manual (PL/EN):** [MANUAL.md](MANUAL.md)
+- **Download:** [Releases](../../releases) · **Manual (PL/EN):** [INSTRUKCJA.md](INSTRUKCJA.md)
 - **Requirements:** MMI **MHI2_ER_AU57x_K3663_1** only · **MIBDash OBD** module (contact the author) · SD card or USB stick (FAT32) · optionally ClusterMap 1.2.18+
 - **Tested:** 3.0 TDI, 3.0 BiTDI, 2.0 TDI (diesel); S tronic DL501, ZF 8HP and manual gearboxes. Polish and English user interface.
 
