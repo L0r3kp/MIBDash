@@ -1,14 +1,14 @@
-MIBDash @VERSION@ - karta SD do instalacji przez Red Engineering Menu (REM)
+MIBDash @VERSION@ - karta SD / pendrive do instalacji przez Red Engineering Menu (REM)
 ==========================================================================
-Na karcie (FAT32) w glownym folderze musza byc: metainfo2.txt i folder MIBDash.
+Na karcie albo pendrivie (FAT32) w glownym folderze musza byc: metainfo2.txt i folder MIBDash.
 
 INSTALACJA / AKTUALIZACJA / PONOWNA INSTALACJA (to samo)
 1. Zaplon wlaczony (najlepiej silnik pracuje albo prostownik).
-2. Karta do gniazda SD1.
+2. Karta do gniazda SD1 (pendrive do gniazda USB).
 3. Wejdz do czerwonego menu (REM): przytrzymaj razem lewy gorny przycisk przy
    pokretle i BACK przez kilka sekund (A6/A7 C7 FL) ->
    Aktualiz. oprogram. (Software updates/versions) -> Update (prawy dolny rog)
-   -> karta SD 1 -> MIBDash. Poczekaj do konca. Lista modulow: MIBDash "OK"
+   -> karta SD 1 (albo USB) -> MIBDash. Poczekaj do konca. Lista modulow: MIBDash "OK"
    -> Kontynuuj.
 4. MMI uruchomi sie ponownie. Po restarcie przy sprawdzaniu wersji wybierz Przerwij.
 5. Gdy MMI w pelni sie uruchomi: reset MMI - przytrzymaj razem MENU, srodkowe
@@ -19,6 +19,13 @@ INSTALACJA / AKTUALIZACJA / PONOWNA INSTALACJA (to samo)
 Ponowna instalacja na zainstalowany MIBDash jest bezpieczna: dziala jak
 aktualizacja, ustawienia i rekordy zostaja.
 
+JEZYK / LANGUAGE
+Pusty plik PL.txt albo EN.txt w folderze MIBDash na karcie wybiera przy
+instalacji jezyk zielonego menu (GEM), komunikatow i menu na liczniku.
+Bez pliku zostaje poprzedni wybor (pierwsza instalacja: polski). Po zmianie
+jezyka zrob reset MMI. Jezyk samego menu na liczniku zmienisz tez w jego
+Ustawieniach. English: see README.txt.
+
 ODINSTALOWANIE
 - w MMI: GEM > MIBDash > MIBDash_odinstaluj > krok 1, potem w ciagu 60 s krok 2, albo
 - z karty: utworz w folderze MIBDash pusty plik UNINSTALL.txt i zrob Update
@@ -27,20 +34,21 @@ ODINSTALOWANIE
 LOGI DLA AUTORA
 - GEM > MIBDash > 4. Zapisz logi na karte SD (folder MIBDash_logs), albo
 - z karty: plik LOGS.txt w folderze MIBDash + Update (potem usun plik).
-W logach jest tez log modulu ESP (esp.log), jesli ESP jest polaczone z MMI.
+W logach jest tez log modulu MIBDash OBD (mibdash_esp.log), jesli modul jest polaczony z MMI.
 
 INNE OPROGRAMOWANIE MMI NIZ K3663
 Instalator niczego nie zmienia, tylko sprawdza zgodnosc i zapisuje wynik
 (install_result.txt) oraz folder MIBDash_backup/<numer>/diagnostyka.
 Przeslij je autorowi - na tej podstawie dodamy obsluge kolejnych wersji.
 
-TEST BEZ MODULU ESP
-GEM > MIBDash > MIBDash_opcje > 5. Test: menu bez modulu ESP. Menu na liczniku
-dziala do najblizszego restartu MMI (przytrzymaj rolke na zakladce NAV);
-parametry pokazuja "--" - to normalne bez modulu.
+MENU NA LICZNIKU
+Otwiera sie samo po przejsciu licznika na zakladke NAV (autostart), takze bez
+wpietego modulu MIBDash OBD - wtedy parametry pokazuja "--", dane pojawia sie
+same po podlaczeniu modulu. Otwarcie: klik rolka na zakladce NAV; zamkniecie: przytrzymaj rolke.
+Autostart wylaczysz w GEM > MIBDash > MIBDash_opcje > 6.
 
-Program ESP (moduł w OBD): nowa wersja jest na tej karcie. Po instalacji:
-GEM > MIBDash > MIBDash_opcje > 4. Wgraj nowy program do ESP (auto stoi).
+Program modulu MIBDash OBD: nowa wersja jest na tej karcie. Po instalacji:
+GEM > MIBDash > MIBDash_opcje > 4. Aktualizuj MIBDash OBD (takze w czasie jazdy).
 Pierwsza wersja z ta funkcja (1.0-beta1) musi byc wgrana kablem USB.
 
 Uzyto: naglowek metainfo2 z MQB Coding MIB2 Toolbox (MIT, mib2-toolbox.LICENSE.txt),

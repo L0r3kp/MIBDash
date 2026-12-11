@@ -214,7 +214,7 @@ public final class Sim {
                         + " spd=" + spd + " dpfdp=" + (5 + spd / 4) + " fill=" + fill + " " + regenKey + " regp=" + (regen >= 2 ? 40 : 0)
                         + " dpfavg=253 egt1=" + egt1 + " egt2=" + (egt1 - 30) + " volt=" + volt + " gbx=" + gbx
                         + " sootc=" + soot + " soots=" + (soot * 2 / 3) + " dpfkm=" + (regen >= 2 ? 0 : 180)
-                        + " dpft=" + (regen >= 2 ? 1 : 240) + " bst=" + bst;
+                        + " dpft=" + (regen >= 2 ? 1 : 240) + " bst=" + bst + " iat=8 iat2=34";
                 send(sock, mmi, m);
                 long now = System.currentTimeMillis();
                 if (now - tripAt > 10000) {
@@ -233,6 +233,7 @@ public final class Sim {
                     DatagramPacket p = new DatagramPacket(b, b.length);
                     sock.receive(p);
                     String c = new String(b, 0, p.getLength(), StandardCharsets.US_ASCII).trim();
+                    if (!moduleOn) continue;   // unplugged: no answer
                     say("Modul OBD dostal: " + c);
                     if (c.equals("DTC READ")) dtcRead(sock, mmi);
                     else if (c.equals("DTC CLEAR")) dtcClear(sock, mmi);

@@ -59,6 +59,8 @@ final class Dtc {
     private static boolean reading;
     private static boolean everRead;
     private static int clear = CLR_NONE;
+    /* beta3a: modules whose clearing failed (bit per module). */
+    private static int clearFail;
     private static int version;
     private static long askedAt;
 
@@ -198,8 +200,12 @@ final class Dtc {
                     }
                 } else if (busy.equals("clear")) {
                     clear = CLR_RUNNING;
+                    clearFail = 0;
                 }
                 askedAt = System.currentTimeMillis();
+            }
+            if (c >= 0 && c < MODULES && st != null && !st.equals("ok")) {
+                clearFail |= 1 << c;
             }
             if (m >= 0 && m < MODULES && st != null) {
                 count[m] = 0;
@@ -234,6 +240,9 @@ final class Dtc {
                         clear = CLR_BLOCKED;
                     } else if (st != null && st.equals("cond")) {
                         clear = CLR_COND;
+                    } else if (Car.manual() && clearFail == 2) {
+                        // beta3a: manual gearbox - no gearbox module, its "fail" does not count
+                        clear = CLR_OK;
                     } else {
                         clear = CLR_PARTIAL;
                     }
@@ -397,6 +406,9 @@ final class Dtc {
         synchronized (D) {
             int t = 0;
             for (int i = 0; i < MODULES; i++) {
+                if (i == 1 && Car.manual()) {
+                    continue;   // beta3a: manual gearbox, no gearbox module
+                }
                 t += count[i];
             }
             return t;

@@ -33,8 +33,12 @@ public final class Probe implements Runnable {
     static final String ENABLE = Root.f("/tmp/mibdash.record");
     static final String BOOT_FLAG = Root.f("/mnt/persist/mibdash/starting");
     static final String FAIL1 = Root.f("/mnt/persist/mibdash/fail1");
-    static final long CONFIRM_MS = 2L * 60L * 1000L;
-    static final long OBD_DELAY_MS = Root.R != null ? 0L : 30L * 1000L;   // PC simulator: at once
+    /* beta3a: 30 s after the menu thread starts (was 2 minutes). With 2 minutes
+     * any two short MMI runs in a row (moving the car, tests) switched MIBDash
+     * off although nothing was wrong; every real failure seen so far showed
+     * at once, at the start. */
+    static final long CONFIRM_MS = 30L * 1000L;
+    static final long OBD_DELAY_MS = 0L;   // rc11: ESP32 receiver right after launch; boot guard (CONFIRM_MS) unchanged
 
     static final long MAX_RECORD_MS = 10L * 60L * 1000L;
     static final long MAX_REPORT_BYTES = 1024L * 1024L;
@@ -69,17 +73,17 @@ public final class Probe implements Runnable {
     /* ---------------------------------------------------------------- start */
 
     public static void bootReached() {
-        status("green menu bundle started; boot confirmed only after 2 minutes up");
+        status("green menu bundle started; boot confirmed after 30 s up");
     }
 
     /* Boot guard (P3g): lsd.sh leaves mibdash/starting at every start with the
-     * probe; a start that never gets here (2 minutes up) counts as failed,
+     * probe; a start that never gets here (30 s up) counts as failed,
      * and two failed starts in a row make lsd.sh start the HMI without it. */
     private static void confirmBoot() {
         try {
             boolean a = new File(BOOT_FLAG).delete();
             boolean b = new File(FAIL1).delete();
-            StringBuffer m = new StringBuffer("boot confirmed after 2 minutes");
+            StringBuffer m = new StringBuffer("boot confirmed after 30 s");
             if (!a) {
                 m.append(" (starting flag was not there)");
             }
@@ -115,6 +119,11 @@ public final class Probe implements Runnable {
             instance = null;
         }
         Menu.shutdown();
+        try {
+            Vu.shutdown();
+        } catch (Throwable t) {
+            // ignore
+        }
         try {
             Obd.shutdown();
         } catch (Throwable t) {
@@ -163,10 +172,13 @@ public final class Probe implements Runnable {
             } catch (Throwable t) {
                 status("bt error", t);
             }
-            // the ESP32 receiver starts 30 s after the HMI (P4e; it was 2 minutes,
-            // at the boot confirmation), or earlier after menu-on; the ESP32
-            // then switches the menu on itself. It only listens on UDP and
-            // retries the port quietly, so it does not need the confirmation.
+            // beta3: VU meter stage 1 (read only, GEM switch). Its own try: on
+            // the car its class failed to load and the error went to probe.log
+            // four times a second; now the first failure switches it off.
+            // the ESP32 receiver starts right after launch (rc11; P4e had 30 s,
+            // before that 2 minutes at the boot confirmation). It only listens
+            // on UDP and retries the port quietly, so it does not need the
+            // confirmation; the boot guard stays.
             long up = System.currentTimeMillis() - started;
             if (confirmed || up >= OBD_DELAY_MS || up < 0 || new File(Menu.ENABLE).exists()) {
                 try {
@@ -179,6 +191,12 @@ public final class Probe implements Runnable {
             if (!confirmed && (now - started >= CONFIRM_MS || now < started)) {
                 confirmed = true;
                 confirmBoot();
+                // beta4a: VU spectrum thread (idle unless switched on in GEM)
+                try {
+                    Vu.start();
+                } catch (Throwable t) {
+                    status("vu start failed", t);
+                }
             }
             if (now - lastTick < 1000L && now >= lastTick) {
                 continue;
@@ -446,13 +464,41 @@ public final class Probe implements Runnable {
         append(STATUS, b.toString().getBytes());
     }
 
+    private static final Object ERR_LOCK = new Object();
+    private static String lastErr;
+    private static long lastErrAt;
+    private static int errRepeats;
+
+    /* beta3: the same error again within a minute is only counted (probe.log
+     * is on flash); the cause of an initializer failure is written too. */
     public static void status(String what, Throwable t) {
         StringBuffer b = new StringBuffer();
         b.append(what).append(": ").append(String.valueOf(t));
-        status(b.toString());
+        if (t instanceof ExceptionInInitializerError) {
+            b.append(" caused by ").append(String.valueOf(((ExceptionInInitializerError) t).getException()));
+        }
+        String text = b.toString();
+        long now = System.currentTimeMillis();
+        synchronized (ERR_LOCK) {
+            if (text.equals(lastErr) && now - lastErrAt < 60000L && now >= lastErrAt) {
+                errRepeats++;
+                return;
+            }
+            if (errRepeats > 0 && lastErr != null) {
+                StringBuffer r = new StringBuffer(lastErr);
+                r.append(" (repeated ").append(errRepeats).append(" more times)");
+                status(r.toString());
+            }
+            lastErr = text;
+            lastErrAt = now;
+            errRepeats = 0;
+        }
+        status(text);
     }
 
-    private static boolean append(String path, byte[] bytes) {
+    /* beta3a: synchronized - two threads appending at once on the unit lost
+     * the start of a line in probe.log ("nning, filter attached"). */
+    private static synchronized boolean append(String path, byte[] bytes) {
         FileOutputStream out = null;
         try {
             new File(DIR).mkdirs();

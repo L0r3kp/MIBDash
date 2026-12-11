@@ -17,6 +17,7 @@ final class Car {
     private static long stamp = -1;
     private static boolean manual;
     private static boolean petrol;
+    private static String engine = "auto";
 
     private Car() {
     }
@@ -36,6 +37,9 @@ final class Car {
         String text = Trip.readFile(FILE);
         manual = has(text, "gearbox=manual");
         petrol = has(text, "fuel=petrol");
+        // rc17: engine chosen in GEM; "auto" (not set) = the ESP32 recognises it
+        engine = has(text, "engine=30bitdi") ? "30bitdi" : has(text, "engine=30tdi") ? "30tdi"
+                : has(text, "engine=20tdi") ? "20tdi" : "auto";
     }
 
     private static boolean has(String text, String line) {
@@ -50,6 +54,12 @@ final class Car {
     static boolean manual() {
         load();
         return manual;
+    }
+
+    /* rc17: engine set in GEM (30tdi, 30bitdi, 20tdi) or "auto"; sent to the ESP32. */
+    static String engine() {
+        load();
+        return engine;
     }
 
     /* Petrol engine: no DPF. */

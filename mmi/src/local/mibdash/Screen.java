@@ -92,6 +92,14 @@ final class Screen {
     static final int CAR_ENGINE = 0;
     static final int CAR_DPF = 1;
     static final int CAR_STATS = 2;
+    /* beta3: hint line 3 px higher - the cockpit draws its street name label
+     * over the bottom centre of the NAV window, from about y 253 down. */
+    static final int HINT_Y0 = 241;
+    /* rc10: with a wide blank street name (NaviLabel modes 3-7) the cockpit's
+     * half-transparent box should run past the dials; the hint goes into it. */
+    static final int HINT_Y_BOX = 270;
+    static volatile int hintY = HINT_Y0;
+
     static final int CAR_PAGES = 3;
 
     /* beta2: a petrol engine has no DPF page; dots and numbers count 2 pages. */
@@ -224,6 +232,17 @@ final class Screen {
     static final int T_CLR_COND2 = 152;
     static final int T_PETROL_D1 = 153;  // beta2: petrol engine, no DPF
     static final int T_PETROL_D2 = 154;
+    static final int T_PAUSE = 155;      // beta3b: Tetris pause / driving
+    static final int T_PAUSE_HINT = 156;
+    static final int T_DRIVE = 157;
+    static final int T_DRIVE2 = 158;
+    static final int T_LEAVE_HINT = 159;
+    static final int T_ERR_D1_MAN = 160;   // beta3a: manual gearbox, no gearbox module
+    static final int T_IAT = 161;          // beta4b: in place of oil when the engine gives none
+    static final int T_FUEL_LH = 162;      // beta4b: in place of the DPF pressure when there is none
+    static final int T_FILL_EST = 163;     // beta5d: DPF fill estimated, threshold not learned yet
+    static final int T_IAT_STRIP = 164;    // rc3: air before / after the intercooler, in place of speed
+    static final int T_AIR_STRIP = 165;    // rc4: only the air drawn in (no sensor after the intercooler)
 
     private static final String[][] TEXT = {
         {
@@ -231,7 +250,7 @@ final class Screen {
             "OLEJ SILNIKA", "PŁYN CHŁODZĄCY", "OLEJ SKRZYNI",
             "DOŁADOWANIE bar", "OBROTY /min", "PRĘDKOŚĆ km/h",
             "rolka: wybór   ·   klik: otwórz   ·   przytrzymaj: mapa",
-            "rolka góra/dół: ruch   ·   klik: obrót   ·   przytrzymaj: mapa",
+            "rolka: ruch   ·   klik: obrót   ·   przycisk listy: pauza",
             "klik: wstecz   ·   przytrzymaj: mapa",
             "rolka: wybór   ·   klik: zatwierdź   ·   przytrzymaj: mapa",
             "PUNKTY", "LINIE", "POZIOM",
@@ -285,7 +304,7 @@ final class Screen {
             "Start pomiaru", "Kasuj rekordy",
             "Skasować wszystkie rekordy?",
             "Najlepsze czasy 0–100, 60–120 km/h i 200 m zostaną usunięte.",
-            "Zatrzymaj auto", "Gotowy – ruszaj!", "Pomiar…", "Wynik", "Brak połączenia z ESP",
+            "Zatrzymaj auto", "Gotowy – ruszaj!", "Pomiar…", "Wynik", "Brak połączenia z MIBDash OBD",
             "NOWY REKORD", "rekord ",
             "klik: anuluj   ·   przytrzymaj: mapa",
             "klik: nowy pomiar   ·   przytrzymaj: mapa",
@@ -307,13 +326,20 @@ final class Screen {
             "Silnik i skrzynia kasują błędy tylko przy zgaszonym silniku (zapłon włączony).",
             "Silnik: temperatury, doładowanie, obroty",
             "Karty: silnik, statystyki",
+            "PAUZA", "klik: wznów   ·   przycisk listy: wyjdź",
+            "TYLKO NA POSTOJU", "Zatrzymaj auto, żeby grać",
+            "przycisk listy: wyjdź",
+            "Silnik, ABS, poduszki, bramka",
+            "TEMP. DOLOTU", "SPALANIE l/h", "szac.",
+            "PRZED/ZA IC °C",
+            "POWIETRZE °C",
         },
         {
             "ENGINE", "TETRIS", "SETTINGS",
             "ENGINE OIL", "COOLANT", "GEARBOX OIL",
             "BOOST bar", "ENGINE rpm", "SPEED km/h",
             "roller: choose   ·   click: open   ·   hold: map",
-            "roller up/down: move   ·   click: rotate   ·   hold: map",
+            "roller: move   ·   click: rotate   ·   list button: pause",
             "click: back   ·   hold: map",
             "roller: select   ·   click: confirm   ·   hold: map",
             "SCORE", "LINES", "LEVEL",
@@ -367,7 +393,7 @@ final class Screen {
             "Start a run", "Clear records",
             "Clear all records?",
             "The best 0–100, 60–120 km/h and 200 m times will be deleted.",
-            "Bring the car to a stop", "Ready – go!", "Measuring…", "Result", "No connection to the ESP",
+            "Bring the car to a stop", "Ready – go!", "Measuring…", "Result", "No connection to MIBDash OBD",
             "NEW RECORD", "best ",
             "click: cancel   ·   hold: map",
             "click: new run   ·   hold: map",
@@ -389,6 +415,13 @@ final class Screen {
             "Engine and gearbox clear codes only with the engine off (ignition on).",
             "Engine: temperatures, boost, rpm",
             "Pages: engine, trip stats",
+            "PAUSED", "click: resume   ·   list button: leave",
+            "ONLY WHEN STOPPED", "Stop the car to play",
+            "list button: leave",
+            "Engine, ABS, airbags, gateway",
+            "INTAKE AIR", "FUEL l/h", "est.",
+            "PRE/POST IC °C",
+            "AIR °C",
         },
     };
 
@@ -751,7 +784,7 @@ final class Screen {
             rect(392, 41, 17, 3, acc, 255);
         }
         if (hint >= 0) {
-            centre(t(hint), F_HINT, 400, 244, C_HINT);
+            centre(t(hint), F_HINT, 400, hintY, C_HINT);
         }
     }
 
@@ -766,7 +799,7 @@ final class Screen {
         int x = 326;
         int tx = MAIN_TEXT[idx];
         left(tx == -2 ? t(T_PERF_MAIN) : tx < 0 ? t(T_ERR_MAIN) : t(T_MAIN_TITLE + tx), F_HEAD, x, 84, C_TEXT);
-        left(tx == -2 ? t(T_PERF_D1) : tx < 0 ? t(T_ERR_D1) : tx == 0 && Car.petrol() ? t(T_PETROL_D1) : t(T_MAIN_D1 + tx), F_VALUE, x, 124, C_DIM);
+        left(tx == -2 ? t(T_PERF_D1) : tx < 0 ? t(Car.manual() ? T_ERR_D1_MAN : T_ERR_D1) : tx == 0 && Car.petrol() ? t(T_PETROL_D1) : t(T_MAIN_D1 + tx), F_VALUE, x, 124, C_DIM);
         String d2;
         if (idx == M_PERF) {
             int b = Perf.record(Perf.B100);
@@ -818,11 +851,13 @@ final class Screen {
             int x = tileX(i, n);
             panel(x, 54, x + TILE_W, 178, true, false);
             int cx = x + TILE_W / 2;
-            centre(t(T_OIL + i), F_LABEL, cx, 64, C_DIM);
+            if (i > 0) {
+                centre(t(T_OIL + i), F_LABEL, cx, 64, C_DIM);   // tile 0: label with its value
+            }
             centre(t(T_DEGC), F_UNIT, cx, 152, C_DIM);
         }
         panel(TILE_X0, 182, TILE_X0 + 3 * TILE_W + 2 * TILE_GAP, 232, false, false);
-        int[] lab = {T_BOOST, T_RPM, T_SPEED, T_VOLT};
+        int[] lab = {T_BOOST, T_RPM, airPair() ? T_IAT_STRIP : T_AIR_STRIP, T_VOLT};   // rc4: one or two air temperatures
         for (int i = 0; i < 4; i++) {
             centre(t(lab[i]), F_SMALL, STRIP4[i], 186, C_DIM);
             if (i > 0) {
@@ -838,7 +873,11 @@ final class Screen {
         int n = tiles();
         for (int i = 0; i < n; i++) {
             int cx = tileX(i, n) + TILE_W / 2;
-            centre(number(Obd.get(Obd.OIL + i)), F_BIG, cx, 80, C_TEXT);
+            int v = Obd.get(Obd.OIL + i);
+            if (i == 0) {
+                centre(t(T_OIL), F_LABEL, cx, 64, C_DIM);   // rc1: always oil (intake air has its own place)
+            }
+            centre(number(v), F_BIG, cx, 80, C_TEXT);
         }
         int b = Obd.get(Obd.BST);
         String boost;
@@ -855,7 +894,15 @@ final class Screen {
         }
         centre(boost, F_MID, STRIP4[0], 200, C_TEXT);
         centre(number(Obd.get(Obd.RPM)), F_MID, STRIP4[1], 200, C_TEXT);
-        centre(number(Obd.get(Obd.SPD)), F_MID, STRIP4[2], 200, C_TEXT);
+        // rc3: two air temperatures in one cell: before / after the intercooler
+        // (F_MID has digits only: two numbers, the slash in the label font)
+        if (airPair()) {
+            centre(number(Obd.get(Obd.IAT)), F_MID, STRIP4[2] - 30, 200, C_TEXT);
+            centre("/", F_LABEL, STRIP4[2], 206, C_DIM);
+            centre(number(Obd.get(Obd.IAT2)), F_MID, STRIP4[2] + 30, 200, C_TEXT);
+        } else {
+            centre(number(Obd.get(Obd.IAT)), F_MID, STRIP4[2], 200, C_TEXT);
+        }
         int u = Obd.get(Obd.VOLT);
         centre(u == Integer.MIN_VALUE ? "--" : tenthsOf(u, 10), F_MID, STRIP4[3], 200,
             u != Integer.MIN_VALUE && (u < 1200 || u > 1500) ? C_AMBER : C_TEXT);
@@ -878,8 +925,7 @@ final class Screen {
         left(t(T_FILL), F_SMALL, TILE_X0 + 16, 143, C_DIM);
         rect(TILE_X0 + 16, 158, 244, 8, C_TRACK, 255);
         panel(TILE_X0, 182, x1, 232, false, false);
-        centre(t(T_DP), F_SMALL, 250, 186, C_DIM);
-        centre(t(T_EGT), F_SMALL, 400, 186, C_DIM);
+        centre(t(T_EGT), F_SMALL, 400, 186, C_DIM);   // T_DP: with its value
         centre(t(T_ASH), F_SMALL, 550, 186, C_DIM);
         rect(325, 190, 1, 37, C_SEP, 255);
         rect(475, 190, 1, 37, C_SEP, 255);
@@ -923,6 +969,10 @@ final class Screen {
             StringBuffer p = new StringBuffer(String.valueOf(f));
             left(p.toString(), F_MID, TILE_X0 + 270, 147, C_TEXT);
             left("%", F_VALUE, TILE_X0 + 274 + width(p.toString(), F_MID), 153, C_DIM);
+            // beta5d: estimated from soot with the default threshold (2.0 TDI, not learned yet)
+            if (Obd.get(Obd.FILLEST) == 1) {
+                left(t(T_FILL_EST), F_SMALL, TILE_X0 + 22 + width(t(T_FILL), F_SMALL), 143, C_DIM);
+            }
         } else {
             left("--", F_MID, TILE_X0 + 270, 147, C_TEXT);
         }
@@ -946,7 +996,16 @@ final class Screen {
             a.append(avg).append(" km");
             right(a.toString(), F_SMALL, x1 - 14, 161, C_DIM);
         }
-        centre(number(Obd.get(Obd.DPFDP)), F_MID, 250, 200, C_TEXT);
+        // beta4b: no DPF pressure from this engine (2.0 TDI) -> fuel flow
+        int dp = Obd.get(Obd.DPFDP);
+        int fl = Obd.get(Obd.FUEL);
+        if (dp == Integer.MIN_VALUE && fl != Integer.MIN_VALUE) {
+            centre(t(T_FUEL_LH), F_SMALL, 250, 186, C_DIM);
+            centre(tenths(fl), F_MID, 250, 200, C_TEXT);
+        } else {
+            centre(t(T_DP), F_SMALL, 250, 186, C_DIM);
+            centre(number(dp), F_MID, 250, 200, C_TEXT);
+        }
         centre(number(Obd.get(Obd.EGT1)), F_MID, 400, 200, active ? C_AMBER : C_TEXT);
         centre(number(Obd.get(Obd.EGT2)), F_MID, 550, 200, active ? C_AMBER : C_TEXT);
     }
@@ -986,7 +1045,7 @@ final class Screen {
                 left(lines[i], F_VALUE, x, 124 + i * 18, C_DIM);
             }
         }
-        centre(t(T_W_HINT), F_HINT, 400, 244, C_HINT);
+        centre(t(T_W_HINT), F_HINT, 400, hintY, C_HINT);
     }
 
     private void warnValues(int arg) {
@@ -1285,7 +1344,7 @@ final class Screen {
                 centre(below, F_SMALL, cx, 214, bc);
             }
         }
-        centre(t(st == Perf.DONE || st == Perf.NO_ESP ? T_HINT_DONE : T_HINT_RUN), F_HINT, 400, 244, C_HINT);
+        centre(t(st == Perf.DONE || st == Perf.NO_ESP ? T_HINT_DONE : T_HINT_RUN), F_HINT, 400, hintY, C_HINT);
     }
 
     /* ------------------------------------------------------ fault codes */
@@ -1323,6 +1382,17 @@ final class Screen {
      * at a time while driving at ~350 degC with the soot still rising),
      * 2 active (type active; with the type not reported: also 450 degC or
      * more before the DPF). */
+    /* rc4: both air temperatures once the engine has given one after the
+     * intercooler (3.0 TDI: none over OBD - then just the air drawn in). */
+    private static boolean iat2Seen;
+
+    static boolean airPair() {
+        if (!iat2Seen && Obd.get(Obd.IAT2) != Integer.MIN_VALUE) {
+            iat2Seen = true;
+        }
+        return iat2Seen;
+    }
+
     static int regenKind() {
         int regen = Obd.get(Obd.REGEN);
         if (regen == Integer.MIN_VALUE) {
@@ -1416,13 +1486,29 @@ final class Screen {
         rect(x, ty, 3, th, accent(), 255);
     }
 
+    /* beta3a: a manual gearbox has no gearbox module: its row (1) is left out.
+     * pos = place on the screen, row = E_ROW_* / module number. */
+    static int errRows() {
+        return Car.manual() ? E_ROWS - 1 : E_ROWS;
+    }
+
+    static int errRowAt(int pos) {
+        return Car.manual() && pos >= 1 ? pos + 1 : pos;
+    }
+
+    static int errPosOf(int row) {
+        return Car.manual() && row >= 1 ? row - 1 : row;
+    }
+
     private void errModules(int sel) {
         list(56, LIST_ROWS);
-        int first = firstRow(sel, E_ROWS);
+        int rows = errRows();
+        int first = firstRow(errPosOf(sel), rows);
         boolean busy = Dtc.reading() || Dtc.clearState() == Dtc.CLR_RUNNING;
-        for (int i = first; i < E_ROWS && i < first + LIST_ROWS; i++) {
+        for (int p = first; p < rows && p < first + LIST_ROWS; p++) {
+            int i = errRowAt(p);
             boolean hi = i == sel;
-            int y = row(i, first, hi);
+            int y = row(p, first, hi);
             int[] col = hi ? C_TEXT : C_ROW;
             if (i == E_ROW_BACK) {
                 left(backLabel(), F_TITLE, LIST_X0 + 18, y, col);
@@ -1465,7 +1551,7 @@ final class Screen {
                 right(v, F_VALUE, LIST_X1 - 16, y + 2, vc);
             }
         }
-        scrollBar(first, E_ROWS);
+        scrollBar(first, rows);
     }
 
     /* Codes of one module, then Back. */
@@ -1753,10 +1839,29 @@ final class Screen {
         centre(String.valueOf(numbers[1]), F_MID, 566, 130, C_TEXT);
         centre(String.valueOf(numbers[2]), F_MID, 566, 180, C_TEXT);
         if (st == Game.RUNNING) {
-            centre(t(T_HINT_GAME), F_HINT, 400, 244, C_HINT);
+            centre(t(T_HINT_GAME), F_HINT, 400, hintY, C_HINT);
             return;
         }
-        centre(t(T_HINT_LIST), F_HINT, 400, 244, C_HINT);
+        boolean drive = Menu.driving();
+        if (st == Game.PAUSED) {
+            // beta3b: pause box (list button, or the car moves)
+            int pw = 272;
+            int ph = 76;
+            int px0 = BX + (Game.COLS * CELL - pw) / 2;
+            int py0 = (BY + (Game.ROWS * CELL - ph) / 2) & ~1;
+            panel(px0, py0, px0 + pw, py0 + ph, true, false);
+            int pcx = BX + Game.COLS * CELL / 2;
+            if (drive) {
+                centre(t(T_DRIVE), F_TITLE, pcx, py0 + 12, C_AMBER);
+                centre(t(T_DRIVE2), F_SMALL, pcx, py0 + 44, C_DIM);
+                centre(t(T_LEAVE_HINT), F_HINT, 400, hintY, C_HINT);
+            } else {
+                centre(t(T_PAUSE), F_TITLE, pcx, py0 + 26, C_TEXT);
+                centre(t(T_PAUSE_HINT), F_HINT, 400, hintY, C_HINT);
+            }
+            return;
+        }
+        centre(t(drive ? T_DRIVE2 : T_HINT_LIST), F_HINT, 400, hintY, drive ? C_AMBER : C_HINT);
         int boxW = 272;
         int boxH = st == Game.OVER ? 146 : 116;
         int bx = BX + (Game.COLS * CELL - boxW) / 2;

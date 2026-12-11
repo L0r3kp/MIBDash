@@ -20,7 +20,7 @@ import java.net.DatagramSocket;
  * Unknown keys are ignored; a value missing from a packet keeps its last
  * value. Values older than 3 seconds count as unknown (the page shows "--").
  *
- * The receiver starts once the boot is confirmed (2 minutes up), or earlier
+ * The receiver starts once the boot is confirmed (30 s up), or earlier
  * with menu-on, and runs on its own thread; it only listens. /tmp/cmmenu_obd.log: the first packets, then one
  * in 50, and any errors.
  *
@@ -31,6 +31,8 @@ final class Obd implements Runnable {
     // simulator uses 39162: Windows often reserves ports around 49162 (Hyper-V)
     static final int PORT = Root.R != null ? 39162 : 49162;
     static final String LOG = Root.f("/tmp/mibdash_obd.log");
+    static final String HOTSPOT_IP = "10.173.189.1";
+    static final String[] WAYS = {"any", "0.0.0.0", "hotspot " + "10.173.189.1"};
     static final long LOG_MAX = 256L * 1024L;
     static final long STALE_MS = 3000L;
     /* Manufacturer values come every ~4 s: allow longer. */
@@ -65,8 +67,20 @@ final class Obd implements Runnable {
     static final int VOLT = 18;
     /* P6a: regeneration type from OBD 0x8B (0 passive, 1 active). */
     static final int REGT = 19;
+    /* beta4b: for engines without oil temperature (2.0 TDI): air temperature
+     * after the intercooler (0x77) or at the intake (0x0F), degC; fuel flow
+     * in tenths of l/h (0x5E, or from air mass and lambda in the module). */
+    static final int IAT = 20;
+    static final int FUEL = 21;
+    /* beta5d: DPF fill estimated by the module from soot (2.0 TDI, no
+     * threshold in 0x8B): 1 = default threshold, 2 = learned at a regen. */
+    static final int FILLEST = 22;
+    /* rc3: air temperature after the intercooler (0x77 / 0x68 sensor 2), degC;
+     * IAT is the one before it (0x0F, air drawn in). */
+    static final int IAT2 = 23;
     static final String[] KEYS = {"oil", "cool", "gbx", "bst", "rpm", "spd",
-        "sootc", "soots", "dpfkm", "fill", "regen", "regp", "dpfdp", "egt1", "ash", "egt2", "dpfavg", "dpft", "volt", "regt"};
+        "sootc", "soots", "dpfkm", "fill", "regen", "regp", "dpfdp", "egt1", "ash", "egt2", "dpfavg", "dpft", "volt", "regt",
+        "iat", "fuel", "fille", "iat2"};
 
     private static final Object L = new Object();
     /* Guarded by L. */
@@ -84,6 +98,11 @@ final class Obd implements Runnable {
     private static int failures;
     private static volatile boolean stopped;
     private static DatagramSocket socket;
+    /* rc2: spare ports (the ESP32 sends a copy there once a second until the
+     * MMI names its port with "PORT nnnnn"), and the port in use. */
+    static final int[] SPARE = {PORT - 1, PORT - 2};
+    private static int boundPort = PORT;
+    private static long lastPortSent;
     /* P5: where the ESP32 sends from; commands go back there (guarded by L). */
     private static java.net.InetAddress espAddr;
     static final int ESP_PORT = 19841;
@@ -123,31 +142,92 @@ final class Obd implements Runnable {
         }
     }
 
+    static final String PORT_BUSY = Root.f("/tmp/mibdash_port_busy");
+
+    /* An empty flag file (create or delete); never throws. */
+    private static void mark(String path, boolean on) {
+        try {
+            File f = new File(path);
+            if (on) {
+                if (!f.exists()) {
+                    new FileOutputStream(f).close();
+                }
+            } else {
+                f.delete();
+            }
+        } catch (Throwable t) {
+            // only a hint for the status screen
+        }
+    }
+
     public void run() {
         DatagramSocket s;
+        // beta5a: 6.12 the bind failed for a whole MMI session ("The address is
+        // not available", EADDRNOTAVAIL, not "in use") until the MMI restarted.
+        // Each retry tries the next way of binding: the any address as J9 picks
+        // it, 0.0.0.0 given explicitly, the hotspot's own address (the ESP32
+        // sends to its gateway, 10.173.189.1).
+        int way = failures % 3;
+        Throwable err = null;
+        s = null;
         try {
-            s = new DatagramSocket(PORT);
-            s.setSoTimeout(1000);
-            socket = s;
+            if (way == 1) {
+                s = new DatagramSocket(PORT, java.net.InetAddress.getByName("0.0.0.0"));
+            } else if (way == 2) {
+                s = new DatagramSocket(PORT, java.net.InetAddress.getByName(HOTSPOT_IP));
+            } else {
+                s = new DatagramSocket(PORT);
+            }
+            boundPort = PORT;
         } catch (Throwable t) {
+            err = t;
+            // rc2: 49162 refused - a spare port; the ESP32 copies its packets
+            // there once a second until we name our port
+            for (int i = 0; i < SPARE.length && s == null; i++) {
+                try {
+                    s = new DatagramSocket(SPARE[i]);
+                    boundPort = SPARE[i];
+                } catch (Throwable t2) {
+                    s = null;
+                }
+            }
+        }
+        if (s == null) {
             failures++;
-            if (failures == 1 || failures % 12 == 0) {
-                StringBuffer b = new StringBuffer("cannot open UDP port 49162 yet (try ");
-                b.append(failures).append(", again every 5 s)");
-                log(b.toString(), t);
+            if (failures <= 3 || failures % 12 == 0) {
+                StringBuffer b = new StringBuffer("cannot open UDP port 49162 nor the spare ports yet (try ");
+                b.append(failures).append(", way ").append(WAYS[way]).append(", again every 5 s)");
+                log(b.toString(), err);
             }
             if (failures == 1) {
                 Probe.status("obd receiver: UDP 49162 not available yet, retrying every 5 s");
             }
+            mark(PORT_BUSY, true);   // beta3: shown by "mibdash.sh status"
             thread = null;
             return;
         }
-        StringBuffer ok = new StringBuffer("listening on UDP 49162");
+        try {
+            s.setSoTimeout(1000);
+        } catch (Throwable t) {
+            // keep going: receive just blocks
+        }
+        socket = s;
+        lastPortSent = 0;
+        StringBuffer ok = new StringBuffer("listening on UDP ");
+        ok.append(boundPort);
+        if (boundPort != PORT) {
+            ok.append(" (spare port: 49162 refused");
+            if (err != null) {
+                ok.append(": ").append(String.valueOf(err.getMessage()));
+            }
+            ok.append(')');
+        }
         if (failures > 0) {
-            ok.append(" (after ").append(failures).append(" tries)");
+            ok.append(" (after ").append(failures).append(" tries, way ").append(WAYS[way]).append(')');
         }
         log(ok.toString());
         Probe.status(ok.toString());
+        mark(PORT_BUSY, false);
         byte[] buf = new byte[512];
         while (!stopped) {
             DatagramPacket p = new DatagramPacket(buf, buf.length);
@@ -170,6 +250,21 @@ final class Obd implements Runnable {
             String from = String.valueOf(p.getAddress());
             synchronized (L) {
                 espAddr = p.getAddress();
+            }
+            // rc2: tell the ESP32 our port (it stops the spare copies; a spare
+            // port moves all its packets here); again every 30 s
+            long tn = System.currentTimeMillis();
+            if (lastPortSent == 0 || tn - lastPortSent > 30000L || tn < lastPortSent) {
+                lastPortSent = tn;
+                try {
+                    byte[] pb = new StringBuffer("PORT ").append(boundPort).toString().getBytes();
+                    s.send(new DatagramPacket(pb, pb.length, p.getAddress(), ESP_PORT));
+                    // rc17: the engine set in GEM (scale of the boost pressure, 2.0 TDI DPF)
+                    byte[] cb = new StringBuffer("CAR engine=").append(Car.engine()).toString().getBytes();
+                    s.send(new DatagramPacket(cb, cb.length, p.getAddress(), ESP_PORT));
+                } catch (Throwable t) {
+                    // next time
+                }
             }
             if (text.startsWith("TRIP1")) {
                 try {

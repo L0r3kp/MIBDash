@@ -55,6 +55,76 @@ final class Menu {
     static boolean enabled() {
         return new File(ENABLE).exists() && !new File(OFF).exists();
     }
+    /* beta4: GEM "autostart": the menu opens by itself each time the cluster
+     * comes to the NAV tab (also without the MIBDash OBD module: then the
+     * menu shows that the module is missing, and the data come in as soon as
+     * it connects). Closing the menu (hold) keeps it closed until the tab
+     * changes and comes back. beta4c: on by default; off while this file
+     * exists (GEM). */
+    static final String AUTO_OFF = Root.f("/mnt/persist/mibdash/autostart.off");
+    /* beta4: ClusterMap with yield support keeps its player off the cockpit
+     * window while this file exists and is touched within 10 min. menu.sh
+     * creates it on start and removes it on hide; we touch it every 60 s. */
+    static final String YIELD = Root.f("/tmp/clustermap.yield");
+    private static long lastYieldTouch;
+    private static boolean autoOn;
+    private static long autoChecked = -1;
+    private static int autoTab = -3;
+
+    private static void autostart(long now) {
+        if (autoChecked < 0 || now - autoChecked >= 3000L || now < autoChecked) {
+            autoChecked = now;
+            boolean on = !new File(AUTO_OFF).exists();
+            if (on != autoOn) {
+                autoOn = on;
+                autoTab = -3;
+                log(on ? "autostart on" : "autostart off");
+            }
+        }
+        if (!autoOn) {
+            return;
+        }
+        int tab = Bt.clusterTab();
+        if (tab == -2 || tab == autoTab) {
+            return;
+        }
+        autoTab = tab;
+        if (tab != Bt.NAV_SCREEN || new File(OFF).exists()) {
+            return;
+        }
+        if (!new File(ENABLE).exists()) {
+            touch(ENABLE);
+            log("autostart: menu switched on without the MIBDash OBD module");
+        }
+        synchronized (M) {
+            if (want || warnShown) {
+                return;
+            }
+            want = true;
+            resume();
+            lastActivity = now;
+            M.notifyAll();
+        }
+        log("autostart: cluster on NAV, menu opened");
+    }
+
+    private static void touch(String path) {
+        java.io.FileOutputStream out = null;
+        try {
+            out = new java.io.FileOutputStream(path);
+        } catch (Throwable t) {
+            log("autostart: cannot create the enable file");
+        } finally {
+            if (out != null) {
+                try {
+                    out.close();
+                } catch (Throwable t) {
+                    // ignore
+                }
+            }
+        }
+    }
+
     static final String SCRIPT = Root.f("/mnt/persist/mibdash/menu.sh");
     static final String LOG = Root.f("/tmp/mibdash.log");
     static final long LOG_MAX = 64L * 1024L;
@@ -239,11 +309,14 @@ final class Menu {
                         } else {
                             what = click();
                         }
-                    } else if (dur >= HOLD_MS) {
+                    } else if (dur > 0) {
+                        // beta5: a click on the NAV map opens the menu (the stock
+                        // HMI does nothing with it there); holding still works too
                         want = true;
                         resume();
                         lastActivity = now;
-                        what = "hold on the map: back where it was left";
+                        what = dur >= HOLD_MS ? "hold on the map: back where it was left"
+                                : "click on the map: back where it was left";
                     }
                 } else if (want) {
                     keep = true;
@@ -334,6 +407,10 @@ final class Menu {
             return "back: performance menu";
         }
         if (view == TETRIS) {
+            if (Game.running()) {
+                Game.pause();   // beta3b: the list button pauses, a second one leaves
+                return "back: game paused";
+            }
             Game.stop();
             view = GAMES;
             return "back: games list";
@@ -425,7 +502,17 @@ final class Menu {
                 Game.click();
                 return "click: rotate";
             }
+            if (Game.paused()) {
+                if (driving()) {
+                    return "click: still driving, game stays paused";
+                }
+                Game.resume();
+                return "click: game resumed";
+            }
             if (tetrisSel == 0) {
+                if (driving()) {
+                    return "click: no game while driving";
+                }
                 Game.click();
                 return "click: game start";
             }
@@ -694,7 +781,7 @@ final class Menu {
             }
         } else if (view == ERR) {
             if (errLevel == Screen.E_MODULES) {
-                errSel = clamp(errSel + d, Screen.E_ROWS);
+                errSel = Screen.errRowAt(clamp(Screen.errPosOf(errSel) + d, Screen.errRows()));
             } else if (errLevel == Screen.E_CODES) {
                 errSel = clamp(errSel + d, Dtc.count(errMod) + 1);
             } else if (errLevel == Screen.E_DETAIL) {
@@ -752,6 +839,50 @@ final class Menu {
     }
 
     /* From the probe thread: bring the cluster to the wanted state. */
+    private static void yieldTouch(long now) {
+        if (!playerUp) {
+            lastYieldTouch = 0;
+            return;
+        }
+        if (lastYieldTouch != 0 && now - lastYieldTouch < 60000L && now >= lastYieldTouch) return;
+        lastYieldTouch = now;
+        try {
+            java.io.File f = new java.io.File(YIELD);
+            if (!f.exists()) {
+                new java.io.FileOutputStream(YIELD).close();
+            } else {
+                f.setLastModified(now);
+            }
+        } catch (Throwable t) {
+            // ignore: an older ClusterMap does not use the file anyway
+        }
+    }
+
+    /* rc5: the cockpit's street name box off while our menu is on NAV
+     * (NaviLabel, compiled against the MMI classes; absent: nothing). */
+    private static java.lang.reflect.Method naviSet;
+    private static boolean naviTried;
+
+    private static void naviLabel(boolean on) {
+        if (!naviTried) {
+            naviTried = true;
+            try {
+                naviSet = Class.forName("local.mibdash.NaviLabel").getMethod("set", new Class[] {Boolean.TYPE});
+            } catch (Throwable t) {
+                naviSet = null;
+                log(new StringBuffer("navi label: not available: ").append(String.valueOf(t)).toString());   // rc8: never silent
+            }
+        }
+        if (naviSet != null) {
+            try {
+                naviSet.invoke(null, new Object[] {on ? Boolean.TRUE : Boolean.FALSE});
+            } catch (Throwable t) {
+                naviSet = null;
+                log(new StringBuffer("navi label: stopped: ").append(String.valueOf(t)).toString());
+            }
+        }
+    }
+
     static void service() {
         int target;
         int arg;
@@ -760,6 +891,8 @@ final class Menu {
         boolean doClear;
         int doPerf;
         boolean perfShown;
+        autostart(now);
+        yieldTouch(now);
         boolean enabledNow = enabled();
         int spd = Obd.get(Obd.SPD);
         int regen = Screen.regenKind() == 2 && !Car.petrol() ? 2 : 0;   // only an active regeneration warns; petrol: no DPF
@@ -777,11 +910,14 @@ final class Menu {
             target = want ? view : -1;
             arg = arg();
             perfShown = perfArmed();
-            // DPF warning: regeneration on (seen in the last 10 s), standing 3 s
+            // DPF warning: regeneration on (seen in the last 90 s), standing 3 s.
+            // rc4: 90 s, not 10 s - the ECU drops the "in progress" bit for
+            // 10-40 s again and again during one regeneration (3.0 TDI, 8.12),
+            // which would flash "finished" at every pause.
             if (regen == 2) {
                 regenSeenAt = now;
             }
-            boolean regenOn = regenSeenAt != 0 && now - regenSeenAt < 10000L;
+            boolean regenOn = regenSeenAt != 0 && now - regenSeenAt < 90000L;
             boolean stopped = spd == 0;
             if (!stopped) {
                 stoppedSince = 0;
@@ -820,6 +956,7 @@ final class Menu {
         if (warnLog != null) {
             log(warnLog);
         }
+        naviLabel(playerUp && target >= 0);
         Settings.save();
         saveLast();
         Dtc.service(now);
@@ -899,13 +1036,17 @@ final class Menu {
             }
         }
         if (target == TETRIS) {
+            if (Game.running() && driving()) {
+                Game.pause();   // beta3b: no game while the car moves
+                log("game paused: the car moves");
+            }
             Game.tick(now);
         }
         boolean viewChange = target != sentView;
         // what the picture shows: redraw when it moves
         int stamp = Settings.version() * 7919 + arg * 31;
         if (target == TETRIS) {
-            stamp += Game.version();
+            stamp += Game.version() + (driving() ? 1 << 20 : 0);
         } else if (target == ENGINE) {
             stamp += Obd.packets();
         } else if (target == ERR) {
@@ -1064,6 +1205,13 @@ final class Menu {
         } catch (Throwable t) {
             // ignore
         }
+    }
+
+    /* beta3b: the car moves (speed known and at least 5 km/h). Unknown speed
+     * (no MIBDash OBD) does not block: then nothing tells it moves. */
+    static boolean driving() {
+        int v = Obd.get(Obd.SPD);
+        return v != Integer.MIN_VALUE && v >= 5;
     }
 
     /* PC simulator only (sim/): stands in for menu.sh; run() is called with

@@ -22,6 +22,9 @@ for f in "$PKG"/*; do
         *.sh) ;;
         [Uu][Nn][Ii][Nn][Ss][Tt][Aa][Ll][Ll]*) MODE=uninstall ;;
         [Ll][Oo][Gg][Ss]*) [ $MODE = install ] && MODE=logs ;;
+        # rc12: language of GEM, messages and the cluster menu
+        [Pp][Ll].[Tt][Xx][Tt]) MIBDASH_LANG=pl; export MIBDASH_LANG ;;
+        [Ee][Nn].[Tt][Xx][Tt]) MIBDASH_LANG=en; export MIBDASH_LANG ;;
         # beta2: install on an unchecked MMI software, only when this file is there
         [Nn][Ii][Ee][Ss][Pp][Rr][Aa][Ww][Dd][Zz][Oo][Nn][Ee]*) MIBDASH_ANY_TRAIN=1; export MIBDASH_ANY_TRAIN ;;
     esac
@@ -34,6 +37,7 @@ BK=$CARD/MIBDash_backup
 while [ -e "$BK/$N" ]; do N=`expr $N + 1`; done
 STAMP=$N
 TOOL=$PKG/files/mibdash.sh
+L=${MIBDASH_LANG:-$(cat ${MIBDASH_PERSIST:-/mnt/persist}/mibdash/lang.txt 2>/dev/null)}
 {
     echo "MIBDash - instalacja z karty SD ($MODE)  HW=$2 medium=$3 karta=$CARD"
     if [ $MODE = uninstall ]; then
@@ -57,10 +61,22 @@ if [ $MODE = install ] && grep -q "MIBDASH_INSTALL_OK" "$RESULT"; then
        LD_LIBRARY_PATH=/mnt/app/root/lib-target:/eso/lib:/mnt/app/usr/lib:/mnt/app/armle/lib:/mnt/app/armle/lib/dll:/mnt/app/armle/usr/lib \
        IPL_CONFIG_DIR=/etc/eso/production \
            /mnt/app/eso/bin/apps/pc b:0:0xC002000D 1 >> "$RESULT" 2>&1; then
-        echo "Zielone menu (GEM) wlaczone: przytrzymaj razem lewy dolny przycisk przy pokretle i BACK > mibdash" >> "$RESULT"
+        if [ "$L" = en ]; then
+            echo "Green menu (GEM) enabled: hold the lower-left button next to the knob and BACK together > mibdash" >> "$RESULT"
+        else
+            echo "Zielone menu (GEM) wlaczone: przytrzymaj razem lewy dolny przycisk przy pokretle i BACK > mibdash" >> "$RESULT"
+        fi
     else
-        echo "Zielone menu (GEM): nie wlaczono automatycznie - wlacz je VCDS/OBDeleven (5F, adaptacja, developer mode)." >> "$RESULT"
+        if [ "$L" = en ]; then
+            echo "Green menu (GEM): not enabled automatically - enable it with VCDS/OBDeleven (5F, adaptation, developer mode)." >> "$RESULT"
+        else
+            echo "Zielone menu (GEM): nie wlaczono automatycznie - wlacz je VCDS/OBDeleven (5F, adaptacja, developer mode)." >> "$RESULT"
+        fi
     fi
-    echo "GOTOWE. Po pelnym uruchomieniu MMI zrob reset: MENU + srodkowe pokretlo + prawy gorny przycisk." >> "$RESULT"
+    if [ "$L" = en ]; then
+        echo "DONE. When the MMI has fully started, restart it: MENU + centre knob + upper-right button." >> "$RESULT"
+    else
+        echo "GOTOWE. Po pelnym uruchomieniu MMI zrob reset: MENU + srodkowe pokretlo + prawy gorny przycisk." >> "$RESULT"
+    fi
 fi
 sync

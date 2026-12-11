@@ -202,6 +202,49 @@ final class Bt implements Runnable {
         }
     }
 
+    /* beta3 (VuDiag): the centre screen object, the HMI service and the
+     * framework, for the read-only look at the Media screen. Null when not known. */
+    static Object centreScreen() {
+        if (!ready) {
+            return null;
+        }
+        try {
+            Object rw = getRoot.invoke(hmi, new Object[] {new Integer(0)});
+            return rw == null ? null : getScreen.invoke(rw, new Object[0]);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /* rc5 (NaviLabel): the cluster screen object, null when none / not known. */
+    static Object clusterScreenObject() {
+        if (!ready) {
+            return null;
+        }
+        try {
+            Object rw = getRoot.invoke(hmi, new Object[] {new Integer(1)});
+            return rw == null ? null : getScreen.invoke(rw, new Object[0]);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    static int idOf(Object screen) {
+        try {
+            return ((Integer) screenId.invoke(screen, new Object[0])).intValue();
+        } catch (Throwable t) {
+            return -2;
+        }
+    }
+
+    static Object hmiService() {
+        return hmi;
+    }
+
+    static Object framework() {
+        return fw;
+    }
+
     /* Cluster screen id, -1 none (trip computer), -2 not known. */
     private static int clusterScreen() {
         try {
@@ -211,6 +254,11 @@ final class Bt implements Runnable {
         } catch (Throwable t) {
             return -2;
         }
+    }
+
+    /* beta4: the cluster tab for the autostart; -2 not known yet. */
+    static int clusterTab() {
+        return ready ? clusterScreen() : -2;
     }
 
     /* P6h: true when the cluster shows the NAV tab (or it cannot be told:

@@ -13,6 +13,10 @@ import java.io.FileOutputStream;
  *   roller up / down   move the piece up / down
  *   short click        rotate (or start a game)
  *   hold               back to the map (handled by Menu; the game stops)
+ *   list button        pause; in the pause a click resumes, the list button
+ *                      leaves (beta3b)
+ * beta3b: no game while the car moves (Menu.driving()): a running game is
+ * paused at once, and neither a new game nor a resume starts until it stands.
  *
  * Score: 1/2/3/4 columns at once = 100/300/500/800 x level. Level goes up
  * every 10 columns; ticks get faster. The best score is kept in
@@ -31,6 +35,7 @@ final class Game {
     static final int IDLE = 0;
     static final int RUNNING = 1;
     static final int OVER = 2;
+    static final int PAUSED = 3;
 
     static final Object G = new Object();
 
@@ -83,10 +88,36 @@ final class Game {
         }
     }
 
+    static boolean paused() {
+        synchronized (G) {
+            return state == PAUSED;
+        }
+    }
+
+    /* beta3b: list button or driving. */
+    static void pause() {
+        synchronized (G) {
+            if (state == RUNNING) {
+                state = PAUSED;
+                version++;
+            }
+        }
+    }
+
+    static void resume() {
+        synchronized (G) {
+            if (state == PAUSED) {
+                state = RUNNING;
+                nextTick = System.currentTimeMillis() + interval();
+                version++;
+            }
+        }
+    }
+
     /* Leaving the page or the menu: an unfinished game is dropped. */
     static void stop() {
         synchronized (G) {
-            if (state == RUNNING) {
+            if (state == RUNNING || state == PAUSED) {
                 state = IDLE;
                 version++;
             }
@@ -326,7 +357,7 @@ final class Game {
             for (int x = 0; x < COLS; x++) {
                 System.arraycopy(board[x], 0, into[x], 0, ROWS);
             }
-            if (state == RUNNING) {
+            if (state == RUNNING || state == PAUSED) {
                 int[] c = SHAPES[type][rot];
                 for (int i = 0; i < 4; i++) {
                     int x = px + c[2 * i];

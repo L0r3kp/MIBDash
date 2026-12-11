@@ -59,6 +59,10 @@ script
     value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_20tdi.sh"
     label   "7. Silnik 2.0 TDI"
 
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_30bitdi.sh"
+    label   "8. Silnik 3.0 BiTDI (dwie turbiny)"
+
 ###########################################################################################
 screen MIBDash_opcje MIBDash
 
@@ -76,15 +80,31 @@ script
 
 script
     value   sys 1 0x0100 "/mnt/persist/mibdash/gem/esp_update.sh"
-    label   "4. Wgraj nowy program do ESP (auto stoi, zaplon wlaczony)"
+    label   "4. Aktualizuj MIBDash OBD"
 
 script
-    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/test_menu.sh"
-    label   "5. Test: menu bez modulu ESP (do restartu MMI)"
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/autostart_on.sh"
+    label   "5. Autostart menu po przejsciu na NAV: WLACZ"
 
 script
-    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/diag.sh"
-    label   "6. Diagnostyka zgodnosci (tylko odczyt)"
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/autostart_off.sh"
+    label   "6. Autostart menu po przejsciu na NAV: WYLACZ"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/vu_on.sh"
+    label   "7. VU-meter na ekranie Media: WLACZ"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/vu_off.sh"
+    label   "8. VU-meter na ekranie Media: WYLACZ"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/streetname_off.sh"
+    label   "9. Nazwa ulicy na liczniku przy menu: UKRYJ"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/streetname_on.sh"
+    label   "10. Nazwa ulicy na liczniku przy menu: POKAZ"
 
 ###########################################################################################
 screen MIBDash_odinstaluj MIBDash

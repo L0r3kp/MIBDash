@@ -14,7 +14,7 @@ import java.net.Socket;
  * The SD install puts it in /mnt/persist/mibdash/esp: firmware.bin,
  * firmware.md5 (32 hex digits) and version.txt. "mibdash.sh esp-update" (GEM)
  * creates /tmp/mibdash.espupdate; this class then, on its own thread:
- *  - checks the car stands (0 km/h) and the ESP32 has been heard,
+ *  - checks the ESP32 has been heard (driving is fine since 1.0),
  *  - connects to the ESP32 on TCP 19842: "MIBDASH-OTA <size> <md5>\n",
  *    waits for "GO", sends the file, waits for "OK" (the ESP32 restarts).
  * The ESP32 writes it to its second program slot and keeps the old one
@@ -57,7 +57,7 @@ final class EspOta implements Runnable {
         try {
             result(send());
         } catch (Throwable t) {
-            result(new StringBuffer("BLAD: ").append(String.valueOf(t)).toString());
+            result(new StringBuffer(en() ? "ERROR: " : "BLAD: ").append(String.valueOf(t)).toString());
         } finally {
             running = false;
         }
@@ -67,18 +67,12 @@ final class EspOta implements Runnable {
         File bin = new File(BIN);
         String md5 = Trip.readFile(MD5);
         if (!bin.exists() || md5 == null || md5.trim().length() != 32) {
-            return "BLAD: brak nowego programu ESP w MMI (zainstaluj paczke z karty SD)";
+            return en() ? "ERROR: no new MIBDash OBD program in the MMI (install the package from the SD card)" : "BLAD: brak nowego programu MIBDash OBD w MMI (zainstaluj paczke z karty SD)";
         }
         md5 = md5.trim();
         InetAddress a = Obd.espAddress();
         if (a == null) {
-            return "BLAD: ESP nie jest polaczone z MMI";
-        }
-        // A known speed above 0 stops it here; an unknown one (no fresh
-        // reading) is left to the ESP32, which checks the standstill itself.
-        int spd = Obd.get(Obd.SPD);
-        if (spd != 0 && spd != Integer.MIN_VALUE) {
-            return "BLAD: auto musi stac (zaplon wlaczony, 0 km/h)";
+            return en() ? "ERROR: MIBDash OBD is not connected to the MMI" : "BLAD: MIBDash OBD nie jest polaczony z MMI";
         }
         long size = bin.length();
         Menu.log(new StringBuffer("ESP update: sending ").append(size).append(" bytes to ").append(String.valueOf(a)).toString());
@@ -93,7 +87,7 @@ final class EspOta implements Runnable {
             out.flush();
             String r = line(in);
             if (!"GO".equals(r)) {
-                return new StringBuffer("BLAD: ESP odmowilo: ").append(r).toString();
+                return new StringBuffer(en() ? "ERROR: MIBDash OBD refused: " : "BLAD: MIBDash OBD odmowil: ").append(r).toString();
             }
             FileInputStream f = new FileInputStream(bin);
             try {
@@ -110,10 +104,10 @@ final class EspOta implements Runnable {
             r = line(in);
             if ("OK".equals(r)) {
                 String v = Trip.readFile(VER);
-                return new StringBuffer("OK: ESP zaktualizowane do ").append(v == null ? "?" : v.trim())
-                    .append(" - uruchamia sie ponownie (ok. 10 s)").toString();
+                return new StringBuffer(en() ? "OK: MIBDash OBD updated to " : "OK: MIBDash OBD zaktualizowany do ").append(v == null ? "?" : v.trim())
+                    .append(en() ? " - restarting (about 10 s)" : " - uruchamia sie ponownie (ok. 10 s)").toString();
             }
-            return new StringBuffer("BLAD: ").append(r).toString();
+            return new StringBuffer(en() ? "ERROR: " : "BLAD: ").append(r).toString();
         } finally {
             try {
                 s.close();
@@ -152,6 +146,15 @@ final class EspOta implements Runnable {
                     // ignore
                 }
             }
+        }
+    }
+
+    /* rc12: the result line in the chosen language (Settings, lang 1 = English). */
+    private static boolean en() {
+        try {
+            return Settings.get(Settings.LANG) == 1;
+        } catch (Throwable t) {
+            return false;
         }
     }
 }

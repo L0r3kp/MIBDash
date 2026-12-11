@@ -1,0 +1,123 @@
+###########################################################################################
+#
+# MIBDash - green engineering menu screen (GEM > MIBDash), English.
+# Scripts are on the unit (/mnt/persist/mibdash/gem), so no card is needed,
+# except for "Save logs".
+#
+###########################################################################################
+screen MIBDash Main
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "MIBDash - car data in the cluster (steering wheel roller)"
+    poll    0
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/status.sh"
+    label   "1. Status"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/menu_on.sh"
+    label   "2. Cluster menu: ON"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/menu_off.sh"
+    label   "3. Cluster menu: OFF"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/savelogs.sh"
+    label   "4. Save logs to the SD card"
+
+###########################################################################################
+screen MIBDash_car MIBDash
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_show.sh"
+    label   "1. Show the car settings"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_auto.sh"
+    label   "2. Automatic gearbox"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_manual.sh"
+    label   "3. Manual gearbox (no gearbox oil temp.)"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_diesel.sh"
+    label   "4. Diesel engine"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_petrol.sh"
+    label   "5. Petrol engine (no DPF page)"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_30tdi.sh"
+    label   "6. 3.0 TDI engine"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_20tdi.sh"
+    label   "7. 2.0 TDI engine"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_30bitdi.sh"
+    label   "8. 3.0 BiTDI engine (twin turbo)"
+
+###########################################################################################
+screen MIBDash_options MIBDash
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/bt_on.sh"
+    label   "1. Track change with the roller (Media tab): ON"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/bt_off.sh"
+    label   "2. Track change with the roller (Media tab): OFF"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/arm.sh"
+    label   "3. Re-enable after a failed start (start-up fuse)"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/esp_update.sh"
+    label   "4. Update MIBDash OBD"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/autostart_on.sh"
+    label   "5. Menu autostart on the NAV tab: ON"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/autostart_off.sh"
+    label   "6. Menu autostart on the NAV tab: OFF"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/vu_on.sh"
+    label   "7. VU meter on the Media screen: ON"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/vu_off.sh"
+    label   "8. VU meter on the Media screen: OFF"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/streetname_off.sh"
+    label   "9. Street name in the cluster with the menu: HIDE"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/streetname_on.sh"
+    label   "10. Street name in the cluster with the menu: SHOW"
+
+###########################################################################################
+screen MIBDash_uninstall MIBDash
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "Removes MIBDash and restores the original MMI"
+    poll    0
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/uninstall_arm.sh"
+    label   "1. Uninstall - step 1: confirm"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/uninstall_now.sh"
+    label   "2. Uninstall - step 2: remove now (within 60 s of step 1)"

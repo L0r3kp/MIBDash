@@ -10,7 +10,7 @@
 #   mibdash.sh status                             what is installed
 #   mibdash.sh menu-on | menu-off                 the menu on the cluster
 #   mibdash.sh bt-roller-on | bt-roller-off       track change with the roller (cluster Media tab)
-#   mibdash.sh car-auto | car-manual | car-diesel | car-petrol | car-30tdi | car-20tdi | car-show
+#   mibdash.sh car-auto | car-manual | car-diesel | car-petrol | car-30tdi | car-30bitdi | car-20tdi | car-show
 #   mibdash.sh savelogs [dir]                     logs to the SD card (MIBDash_logs) or to dir
 #   mibdash.sh esp-update                         send the ESP32 program from the last SD install (car standing)
 #   mibdash.sh arm                                start again after the boot guard switched MIBDash off
@@ -19,7 +19,7 @@
 # - nothing changes unless every check passed (firmware, lsd.sh as expected,
 #   files complete, free space); lsd.sh gets exactly 3 lines, checked before
 #   it is written, and the original is kept (on the unit and on the card);
-# - boot guard: two HMI starts in a row that do not reach 2 minutes with
+# - boot guard: two HMI starts in a row that do not reach 30 s (beta3a; was 2 minutes) with
 #   MIBDash -> the HMI starts without it until "arm" (or a new install).
 PATH=/proc/boot:/bin:/usr/bin:/usr/sbin:/sbin:/mnt/app/armle/bin:/mnt/app/armle/sbin:/mnt/app/armle/usr/bin:/mnt/app/armle/usr/sbin:$PATH
 export PATH
@@ -43,17 +43,45 @@ OLD_TAG='#CMPROBE'
 JXE_LINE='BOOTCLASSPATH="$BOOTCLASSPATH:$LSD_DIR/lsd.jxe"'
 # files copied to $HOME_DIR (the jar goes to $JAR)
 FILES="mibdash.sh menu.sh need.txt skin0.yuv.gz skin1.yuv.gz skin2.yuv.gz font.bin dtc.txt gal_dualscreen.conf stream-player.NOTICE.txt stream-player.LICENSE.txt"
-GEM_SCRIPTS="esp_update status menu_on menu_off savelogs car_auto car_manual car_diesel car_petrol car_30tdi car_20tdi car_show bt_on bt_off test_menu diag arm uninstall_arm uninstall_now"
+GEM_SCRIPTS="esp_update status menu_on menu_off savelogs car_auto car_manual car_diesel car_petrol car_30tdi car_30bitdi car_20tdi car_show bt_on bt_off autostart_on autostart_off vu_on vu_off streetname_on streetname_off arm uninstall_arm uninstall_now"
 # kept across updates, and taken over from the test versions (ClusterMap P2-P6)
-KEEP="settings.txt perf.txt trip.txt last.txt tetris_best.txt bt_roller.off menu.off car.txt"
+KEEP="settings.txt perf.txt trip.txt last.txt tetris_best.txt bt_roller.off menu.off car.txt autostart.off vu.off navilabel.off lang.txt"
 OLD_DIR=$PERSIST/cmmenu
 OLD_JAR=$LSD_DIR/jars/ClusterMapProbe.jar
 
 say() { echo "MIBDash: $*"; }
+# rc12: language of the GEM screen and of these messages - PL.txt / EN.txt in the
+# MIBDash folder on the card at install time, then lang.txt (pl / en); Polish by default
+LNG=${MIBDASH_LANG:-$(cat "$HOME_DIR/lang.txt" 2>/dev/null)}
+case "$LNG" in en) ;; *) LNG=pl ;; esac
+m() { if [ "$LNG" = en ]; then echo "$2"; else echo "$1"; fi; }
+sayl() { say "$(m "$1" "$2")"; }
+# rc12: the GEM console cuts lines after about 60 characters (proportional
+# font) - wrap at 56 on spaces, next lines indented; one long word is cut hard
+gemwrap() {
+    awk -v w=56 '{
+        s = $0; ind = ""
+        while (length(ind s) > w) {
+            lim = w - length(ind); c = lim
+            while (c > 15 && substr(s, c + 1, 1) != " ") c--
+            if (c <= 15) c = lim
+            print ind substr(s, 1, c)
+            s = substr(s, c + 1); sub(/^ +/, "", s); ind = "   "
+        }
+        print ind s
+    }'
+}
 fail() { echo "MIBDash: BLAD / ERROR: $*"; echo "MIBDASH_FAILED"; exit 1; }
 lines() { n=$(wc -l < "$1"); echo $((n + 0)); }
 count() { n=$(grep -c -F "$1" "$2" 2>/dev/null); echo $((n + 0)); }
 size_of() { ls -ln "$1" 2>/dev/null | awk '{ print $5 }'; }
+# beta3b: no VIN / IMSI / Wi-Fi name in anything meant to be sent. lsd.sh holds
+# -DmyAudi.VIN=... and -DmyAudi.IMSI=... (any VIN, not only W..., and a short IMSI).
+scrub() {
+    sed -e 's/myAudi\.VIN=[^ "]*/myAudi.VIN=<VIN>/g' -e 's/myAudi\.IMSI=[^ "]*/myAudi.IMSI=<IMSI>/g' \
+        -e 's/[A-HJ-NPR-Z0-9]\{17\}/<VIN>/g' -e 's/[0-9]\{15\}/<NR>/g' \
+        -e 's/Wi-Fi "[^"]*"/Wi-Fi "<siec>"/g' -e 's/siec MMI "[^"]*"/siec MMI "<siec>"/g' "$1"
+}
 rw() { $MOUNT -uw /mnt/app || fail "/mnt/app nie daje sie zapisac (cannot make /mnt/app writable)"; }
 ro() { $MOUNT -ur /mnt/app 2>/dev/null; }
 
@@ -107,14 +135,14 @@ do_check() {
     SRC=$1
     [ -d "$SRC" ] || fail "brak folderu z plikami: $SRC"
     t=$(train)
-    say "wersja MIBDash: $VERSION"
-    say "oprogramowanie MMI: $t"
+    sayl "wersja MIBDash: $VERSION" "MIBDash version: $VERSION"
+    sayl "oprogramowanie MMI: $t" "MMI software: $t"
     case "$t" in
-        *"$TRAIN_OK"*) say "zgodnosc: OK ($TRAIN_OK)" ;;
-        *) if [ -n "$MIBDASH_ANY_TRAIN" ]; then say "UWAGA: niesprawdzone oprogramowanie, instalacja na zyczenie (plik NIESPRAWDZONE.txt)"
+        *"$TRAIN_OK"*) sayl "zgodnosc: OK ($TRAIN_OK)" "compatibility: OK ($TRAIN_OK)" ;;
+        *) if [ -n "$MIBDASH_ANY_TRAIN" ]; then sayl "UWAGA: niesprawdzone oprogramowanie, instalacja na zyczenie (plik NIESPRAWDZONE.txt)" "WARNING: unchecked MMI software, installing on request (NIESPRAWDZONE.txt file)"
            else
-               echo "NIESPRAWDZONE OPROGRAMOWANIE: MIBDash jest sprawdzony na $TRAIN_OK. Nic nie zainstalowano."
-               echo "Diagnostyka zgodnosci (tylko odczyt, nic nie zmienia):"
+               m "NIESPRAWDZONE OPROGRAMOWANIE: MIBDash jest sprawdzony na $TRAIN_OK. Nic nie zainstalowano." "UNSUPPORTED SOFTWARE: MIBDash is tested on $TRAIN_OK. Nothing was installed."
+               m "Diagnostyka zgodnosci (tylko odczyt, nic nie zmienia):" "Compatibility check (read only, changes nothing):"
                do_diag "$SRC" "$2"
                echo "MIBDASH_NOT_SUPPORTED"; exit 2
            fi ;;
@@ -123,7 +151,7 @@ do_check() {
     [ "$(count "$JXE_LINE" "$LSD")" -eq 1 ] || fail "lsd.sh nie wyglada jak oryginalny (linia lsd.jxe); nic nie zmieniono"
     [ "$(grep -c '/ifs/jre/bin/j9' "$LSD")" -ge 1 ] || fail "lsd.sh: brak linii startu j9; nic nie zmieniono"
     [ -d "$LSD_DIR/jars" ] || fail "brak folderu $LSD_DIR/jars"
-    [ -d "$ENGDEFS" ] || say "uwaga: brak $ENGDEFS (ekran GEM nie zostanie dodany)"
+    [ -d "$ENGDEFS" ] || sayl "uwaga: brak $ENGDEFS (ekran GEM nie zostanie dodany)" "note: no $ENGDEFS (the GEM screen will not be added)"
     # every file there, with the size from the list made when the package was built
     [ -f "$SRC/files.txt" ] || fail "paczka niekompletna (brak files.txt) - rozpakuj zip jeszcze raz"
     bad=0
@@ -133,14 +161,14 @@ do_check() {
         if [ "$got" != "$want" ]; then echo "  zly lub brak pliku: $name (jest ${got:-brak}, ma byc $want)"; bad=1; fi
     done < "$SRC/files.txt"
     [ $bad = 0 ] || fail "pliki na karcie sa niekompletne lub uszkodzone - skopiuj paczke jeszcze raz"
-    say "pliki na karcie: OK"
+    sayl "pliki na karcie: OK" "files on the card: OK"
     need=$(awk '{ s += $2 } END { print int(s / 1024) + 200 }' "$SRC/files.txt")
     f=$(free_kb "$PERSIST")
     if [ -n "$f" ]; then
         [ "$f" -ge "$need" ] || fail "za malo miejsca w $PERSIST: $f KB wolne, potrzeba $need KB"
-        say "miejsce w $PERSIST: $f KB wolne (potrzeba $need KB)"
+        sayl "miejsce w $PERSIST: $f KB wolne (potrzeba $need KB)" "space in $PERSIST: $f KB free ($need KB needed)"
     else
-        say "uwaga: nie sprawdzono wolnego miejsca w $PERSIST"
+        sayl "uwaga: nie sprawdzono wolnego miejsca w $PERSIST" "note: free space in $PERSIST not checked"
     fi
     f=$(free_kb /mnt/app)
     if [ -n "$f" ]; then
@@ -148,9 +176,9 @@ do_check() {
     fi
     make_lsd
     rm -f "$NEW"
-    if [ "$(count "$OLD_TAG" "$LSD")" -gt 0 ]; then say "znaleziono wersje testowa (ClusterMapProbe) - zostanie zastapiona"; fi
-    if [ "$(count "$TAG" "$LSD")" -eq 3 ]; then say "MIBDash juz zainstalowany - bedzie aktualizacja (ustawienia zostaja)"; fi
-    say "KONTROLA OK"
+    if [ "$(count "$OLD_TAG" "$LSD")" -gt 0 ]; then sayl "znaleziono wersje testowa (ClusterMapProbe) - zostanie zastapiona" "test version found (ClusterMapProbe) - it will be replaced"; fi
+    if [ "$(count "$TAG" "$LSD")" -eq 3 ]; then sayl "MIBDash juz zainstalowany - bedzie aktualizacja (ustawienia zostaja)" "MIBDash already installed - updating (settings are kept)"; fi
+    sayl "KONTROLA OK" "CHECK OK"
 }
 
 # beta2: read-only compatibility report for an unchecked MMI software.
@@ -169,36 +197,51 @@ do_diag() {
     # classes MIBDash.jar uses: names are stored as plain text in jars and lsd.jxe
     HMI=$(ls "$LSD_DIR"/*.jxe "$LSD_DIR"/jars/*.jar 2>/dev/null)
     miss=0
+    # beta3: the unit's grep may not read the large binary lsd.jxe at all (on
+    # K3663 every class came out "missing"). Self-test first with a name every
+    # Java image holds; if even that is not found, the classes are not checked.
+    canscan=0
+    [ -n "$HMI" ] && grep -q -F "java/lang/String" $HMI 2>/dev/null && canscan=1
+    [ $canscan = 1 ] || echo "  klasy HMI: nie da sie sprawdzic na tym MMI (zabezpiecza bezpiecznik startu)"
+    for j in "$LSD_DIR"/*.jxe; do [ -f "$j" ] && echo "  $(basename "$j"): $(size_of "$j") B"; done
+    found=0; missing=
     if [ -f "$DS/need.txt" ]; then
         while read kind name; do
             case "$kind" in
                 class)
+                    [ $canscan = 1 ] || continue
                     dotted=$(echo "$name" | sed 's#/#.#g')
-                    if [ -n "$HMI" ] && grep -q -F "$name" $HMI 2>/dev/null; then :; else echo "  brak klasy HMI: $dotted"; miss=1; fi ;;
+                    if grep -q -F "$name" $HMI 2>/dev/null; then found=$((found + 1)); else missing="$missing $dotted"; fi ;;
                 lib)
-                    found=
+                    where=
                     for d in /proc/boot /lib /usr/lib /mnt/app/root/lib-target /eso/lib /mnt/app/usr/lib /mnt/app/armle/lib /mnt/app/armle/lib/dll /mnt/app/armle/usr/lib; do
-                        [ -e "$d/$name" ] && { found=$d; break; }
+                        [ -e "$d/$name" ] && { where=$d; break; }
                     done
-                    [ -n "$found" ] || { echo "  brak biblioteki: $name"; miss=1; } ;;
+                    [ -n "$where" ] || { echo "  brak biblioteki: $name"; miss=1; } ;;
             esac
         done < "$DS/need.txt"
-        [ $miss = 0 ] && echo "  klasy HMI i biblioteki odtwarzacza: wszystkie sa" || ok=0
+        if [ $canscan = 1 ] && [ $found = 0 ]; then
+            echo "  klasy HMI: nie znaleziono zadnej - ta metoda nie widzi klas na tym MMI (nie liczy sie jako blad)"
+        elif [ -n "$missing" ]; then
+            for c in $missing; do echo "  brak klasy HMI: $c"; done
+            miss=1
+        fi
+        [ $miss = 0 ] && echo "  klasy HMI (jesli sprawdzone) i biblioteki odtwarzacza: OK" || ok=0
     fi
     f=$(free_kb "$PERSIST"); echo "  wolne w $PERSIST: ${f:-?} KB"
-    if [ $ok = 1 ]; then echo "WYNIK: wymagania spelnione - prawdopodobnie da sie zainstalowac (do potwierdzenia przez autora)"
-    else echo "WYNIK: brakuje czegos z listy powyzej - instalacja niemozliwa bez zmian w MIBDash"; fi
+    if [ $ok = 1 ]; then m "WYNIK: wymagania spelnione - prawdopodobnie da sie zainstalowac (do potwierdzenia przez autora)" "RESULT: requirements met - installation probably possible (to be confirmed by the author)"
+    else m "WYNIK: brakuje czegos z listy powyzej - instalacja niemozliwa bez zmian w MIBDash" "RESULT: something from the list above is missing - cannot install without changes to MIBDash"; fi
     if [ -n "$DD" ] && mkdir -p "$DD/diagnostyka" 2>/dev/null; then
         G=$DD/diagnostyka
         for v in $VERSION_FILES; do
-            [ -r "$v" ] && { sed 's/W[A-Z0-9]\{16\}/<VIN>/g; s/[0-9]\{15\}/<IMSI>/g' "$v" > "$G/version.txt"; break; }
+            [ -r "$v" ] && { scrub "$v" > "$G/version.txt"; break; }
         done
-        [ -f "$LSD" ] && cp "$LSD" "$G/lsd.sh"
+        [ -f "$LSD" ] && scrub "$LSD" > "$G/lsd.sh"
         ls -l "$LSD_DIR" "$LSD_DIR/jars" "$ENGDEFS" > "$G/pliki.txt" 2>&1
         ls -l /mnt/app/eso/hmi /mnt/app/eso/bin/apps /net/mmx/mnt/app/eso/hmi >> "$G/pliki.txt" 2>&1
         df -k "$PERSIST" /mnt/app > "$G/df.txt" 2>&1
         sync
-        echo "  szczegoly na karcie: $G (przeslij autorowi caly folder)"
+        m "  szczegoly na karcie: $G (przeslij autorowi caly folder)" "  details on the card: $G (send the whole folder to the author)"
     fi
 }
 
@@ -206,8 +249,8 @@ do_diag() {
 do_backup() {
     B=$1
     [ -n "$B" ] || return 0
-    mkdir -p "$B" || { say "uwaga: nie da sie zapisac kopii na karcie ($B)"; return 0; }
-    cp -p "$LSD" "$B/lsd.sh" && say "kopia lsd.sh: $B/lsd.sh"
+    mkdir -p "$B" || { sayl "uwaga: nie da sie zapisac kopii na karcie ($B)" "note: cannot save a backup on the card ($B)"; return 0; }
+    cp -p "$LSD" "$B/lsd.sh" && sayl "kopia lsd.sh: $B/lsd.sh" "lsd.sh backup: $B/lsd.sh"
     [ -f "$LSD_BACKUP" ] && cp -p "$LSD_BACKUP" "$B/lsd.sh.before_MIBDash"
     ls -l "$LSD_DIR" "$LSD_DIR/jars" "$ENGDEFS" > "$B/files_before.txt" 2>&1
     for d in "$HOME_DIR" "$OLD_DIR"; do
@@ -219,7 +262,7 @@ do_backup() {
     for f in $VERSION_FILES; do [ -r "$f" ] && cp "$f" "$B/version.txt" && break; done
     df -k "$PERSIST" /mnt/app > "$B/df.txt" 2>&1
     sync
-    say "kopia zapasowa na karcie: $B"
+    sayl "kopia zapasowa na karcie: $B" "backup on the card: $B"
 }
 
 do_install() {
@@ -230,7 +273,7 @@ do_install() {
     mkdir -p "$HOME_DIR/bin" "$HOME_DIR/lib" "$HOME_DIR/gem" || fail "nie da sie utworzyc $HOME_DIR"
     if [ -d "$OLD_DIR" ]; then
         for f in $KEEP; do
-            [ -f "$OLD_DIR/$f" ] && [ ! -f "$HOME_DIR/$f" ] && cp -p "$OLD_DIR/$f" "$HOME_DIR/$f" && say "przeniesiono $f z wersji testowej"
+            [ -f "$OLD_DIR/$f" ] && [ ! -f "$HOME_DIR/$f" ] && cp -p "$OLD_DIR/$f" "$HOME_DIR/$f" && sayl "przeniesiono $f z wersji testowej" "moved $f from the test version"
         done
     fi
     for f in $FILES; do
@@ -240,22 +283,41 @@ do_install() {
         mkdir -p "$HOME_DIR/esp"
         for f in firmware.bin firmware.md5 version.txt; do cp "$SRC/esp/$f" "$HOME_DIR/esp/$f" || fail "kopiowanie esp/$f"; done
         rm -f "$HOME_DIR/esp/result.txt"
-        say "nowy program ESP $(cat "$SRC/esp/version.txt") gotowy do wgrania (GEM > MIBDash > Opcje > Wgraj program do ESP)"
+        sayl "nowy program MIBDash OBD $(cat "$SRC/esp/version.txt") gotowy do wgrania (GEM > MIBDash > mibdash_opcje > Aktualizuj MIBDash OBD)" "new MIBDash OBD program $(cat "$SRC/esp/version.txt") ready to install (GEM > MIBDash > mibdash_options > Update MIBDash OBD)"
     fi
-    rm -f "$HOME_DIR/bin/stream-player"
+    # Keeps the name stream-player on purpose: when the phone's map starts,
+    # ClusterMap ends any stream-player, ours too, and takes the cluster
+    # cleanly. Under another name ours would hold the player lock and
+    # ClusterMap would give its map up after 5 failed starts (until replug).
+    rm -f "$HOME_DIR/bin/stream-player" "$HOME_DIR/bin/mibdash-player"
     cp "$SRC/stream-player" "$HOME_DIR/bin/stream-player" || fail "kopiowanie odtwarzacza (miejsce?)"
     cp "$SRC/libdmdt_flush.so" "$HOME_DIR/lib/libdmdt_flush.so" || fail "kopiowanie libdmdt_flush.so"
     chmod 755 "$HOME_DIR/mibdash.sh" "$HOME_DIR/menu.sh" "$HOME_DIR/bin/stream-player"
+    # beta4c: test diagnostics removed (VU, car data, GEM compatibility check - that one
+    # stays in install_result.txt); old switches and GEM scripts go
+    rm -f "$HOME_DIR/vu_diag.on" "$HOME_DIR/car_diag.on" "$HOME_DIR/vu.on" \
+          "$HOME_DIR/gem/vu_diag_on.sh" "$HOME_DIR/gem/vu_diag_off.sh" "$HOME_DIR/gem/car_diag_on.sh" \
+          "$HOME_DIR/gem/car_diag_off.sh" "$HOME_DIR/gem/vu_text.sh" "$HOME_DIR/gem/vu_cover.sh" \
+          "$HOME_DIR/gem/diag.sh" "$HOME_DIR/gem/test_menu.sh" "$HOME_DIR/autostart.on" \
+          "$HOME_DIR/navilabel.mode" "$HOME_DIR"/gem/streetname_m?.sh
     for g in $GEM_SCRIPTS; do
         cmd=$(echo "$g" | sed 's/_/-/g')
         # no printf on this unit
         echo '#!/bin/sh' > "$HOME_DIR/gem/$g.sh"
-        echo "sh $HOME_DIR/mibdash.sh $cmd" >> "$HOME_DIR/gem/$g.sh"
+        echo "sh $HOME_DIR/mibdash.sh gem $cmd" >> "$HOME_DIR/gem/$g.sh"
         chmod 755 "$HOME_DIR/gem/$g.sh"
     done
     echo "$VERSION" > "$HOME_DIR/version.txt"
+    # rc12: PL.txt / EN.txt on the card - GEM, these messages and the cluster menu in one language
+    if [ -n "$MIBDASH_LANG" ]; then
+        echo "$LNG" > "$HOME_DIR/lang.txt"
+        if [ "$LNG" = en ]; then n=1; else n=0; fi
+        { grep -v "^lang=" "$HOME_DIR/settings.txt" 2>/dev/null; echo "lang=$n"; } > "$HOME_DIR/settings.txt.new" &&
+            mv -f "$HOME_DIR/settings.txt.new" "$HOME_DIR/settings.txt"
+        sayl "jezyk: polski (GEM, komunikaty i menu na liczniku)" "language: English (GEM, messages and the cluster menu)"
+    fi
     sync
-    say "pliki w $HOME_DIR: OK"
+    sayl "pliki w $HOME_DIR: OK" "files in $HOME_DIR: OK"
     # 2. the jar and lsd.sh (/mnt/app)
     make_lsd
     rw
@@ -267,28 +329,30 @@ do_install() {
     chmod 755 "$JAR"
     [ "$(size_of "$JAR")" = "$(size_of "$SRC/MIBDash.jar")" ] || { rm -f "$JAR"; fail "skopiowany MIBDash.jar sie rozni; lsd.sh bez zmian"; }
     if same_file "$NEW" "$LSD"; then
-        say "lsd.sh: bez zmian (juz zawiera MIBDash)"
+        sayl "lsd.sh: bez zmian (juz zawiera MIBDash)" "lsd.sh: unchanged (already contains MIBDash)"
     else
         cp "$NEW" "$LSD" || { cp -p "$LSD_BACKUP" "$LSD"; fail "zapis lsd.sh - przywrocono oryginal"; }
         chmod 755 "$LSD"
-        say "lsd.sh: dodano 3 linie MIBDash"
+        sayl "lsd.sh: dodano 3 linie MIBDash" "lsd.sh: 3 MIBDash lines added"
     fi
     rm -f "$OLD_JAR"
     # 3. the green menu screen (the SD update copies it too)
-    if [ -f "$SRC/mibdash.esd" ] && [ -d "$ENGDEFS" ]; then
-        cp "$SRC/mibdash.esd" "$ESD" && say "ekran GEM: $ESD"
+    E=$SRC/mibdash.esd
+    [ "$LNG" = en ] && [ -f "$SRC/mibdash_en.esd" ] && E=$SRC/mibdash_en.esd
+    if [ -f "$E" ] && [ -d "$ENGDEFS" ]; then
+        cp "$E" "$ESD" && sayl "ekran GEM: $ESD" "GEM screen: $ESD"
     fi
     rm -f "$NEW"
     sync
     ro
     trap '' 0
     # 4. the test version's leftovers
-    if [ -d "$OLD_DIR" ]; then rm -rf "$OLD_DIR"; say "usunieto wersje testowa ($OLD_DIR)"; fi
+    if [ -d "$OLD_DIR" ]; then rm -rf "$OLD_DIR"; sayl "usunieto wersje testowa ($OLD_DIR)" "test version removed ($OLD_DIR)"; fi
     rm -f "$PERSIST/cmprobe.sh" "$PERSIST/cmprobe_p2.jar" "$PERSIST/cmprobe.starting" "$PERSIST/cmprobe.fail1" "$PERSIST/cmprobe.disabled"
     rm -f "$HOME_DIR/starting" "$HOME_DIR/fail1" "$HOME_DIR/disabled"
     sync
     grep -n -F "$TAG" "$LSD"
-    say "zainstalowano MIBDash $VERSION"
+    sayl "zainstalowano MIBDash $VERSION" "MIBDash $VERSION installed"
     echo "MIBDASH_INSTALL_OK"
 }
 
@@ -304,9 +368,9 @@ do_uninstall() {
         sh -n "$NEW" || fail "blad skladni; nic nie zmieniono"
         cp "$NEW" "$LSD" || fail "zapis lsd.sh; kopia: $LSD_BACKUP"
         chmod 755 "$LSD"
-        say "lsd.sh: usunieto $n linii (oryginalny stan)"
+        sayl "lsd.sh: usunieto $n linii (oryginalny stan)" "lsd.sh: $n lines removed (original state)"
     else
-        say "lsd.sh: brak linii MIBDash"
+        sayl "lsd.sh: brak linii MIBDash" "lsd.sh: no MIBDash lines"
     fi
     rm -f "$JAR" "$OLD_JAR" "$ESD" "$LSD_BACKUP" "$NEW"
     sync
@@ -317,27 +381,37 @@ do_uninstall() {
     rm -f "$PERSIST/cmprobe.sh" "$PERSIST/cmprobe_p2.jar" "$PERSIST/cmprobe.starting" "$PERSIST/cmprobe.fail1" "$PERSIST/cmprobe.disabled" "$PERSIST/cmprobe.log" "$PERSIST/cmprobe.log.old"
     rm -f /tmp/mibdash.enable /tmp/mibdash.testmode /tmp/mibdash.uninstall
     sync
-    say "odinstalowano. Zrestartuj MMI (MENU + srodkowe pokretlo + prawy gorny przycisk)."
+    sayl "odinstalowano. Zrestartuj MMI (MENU + srodkowe pokretlo + prawy gorny przycisk)." "uninstalled. Restart the MMI (MENU + centre knob + upper-right button)."
     echo "MIBDASH_UNINSTALL_OK"
 }
 
 do_status() {
-    echo "MIBDash $(cat "$HOME_DIR/version.txt" 2>/dev/null || echo '(brak)')  |  MMI: $(train)"
-    if [ "$(count "$TAG" "$LSD")" -eq 3 ] && [ -f "$JAR" ]; then echo "zainstalowany: TAK"; else echo "zainstalowany: NIE (lub niepelny)"; fi
-    [ -f "$HOME_DIR/disabled" ] && echo "WYLACZONY przez bezpiecznik startu ('Wlacz ponownie' w GEM)"
-    [ -f "$HOME_DIR/fail1" ] && echo "bezpiecznik: jeden nieudany start"
-    if [ -f "$HOME_DIR/menu.off" ]; then echo "menu na liczniku: WYLACZONE"; else echo "menu na liczniku: wlaczone"; fi
-    if [ -f "$HOME_DIR/bt_roller.off" ]; then echo "zmiana utworu rolka: WYLACZONA"; else echo "zmiana utworu rolka: wlaczona"; fi
-    echo "auto: $(one_line "$HOME_DIR/car.txt")(domyslnie 3.0 TDI, automat, diesel)"
+    m "MIBDash $(cat "$HOME_DIR/version.txt" 2>/dev/null || echo '(brak)')  |  MMI: $(train)" "MIBDash $(cat "$HOME_DIR/version.txt" 2>/dev/null || echo '(none)')  |  MMI: $(train)"
+    if [ "$(count "$TAG" "$LSD")" -eq 3 ] && [ -f "$JAR" ]; then m "zainstalowany: TAK" "installed: YES"; else m "zainstalowany: NIE (lub niepelny)" "installed: NO (or incomplete)"; fi
+    [ -f "$HOME_DIR/disabled" ] && m "WYLACZONY przez bezpiecznik startu ('Wlacz ponownie' w GEM)" "DISABLED by the start-up fuse ('Re-enable' in GEM)"
+    [ -f "$HOME_DIR/fail1" ] && m "bezpiecznik: jeden nieudany start" "start-up fuse: one failed start"
+    if [ -f "$HOME_DIR/menu.off" ]; then m "menu na liczniku: WYLACZONE" "cluster menu: OFF"; else m "menu na liczniku: wlaczone" "cluster menu: on"; fi
+    if [ -f "$HOME_DIR/autostart.off" ]; then m "autostart menu po przejsciu na NAV: wylaczony" "menu autostart on the NAV tab: off"; else m "autostart menu po przejsciu na NAV: WLACZONY" "menu autostart on the NAV tab: ON"; fi
+    if [ -f "$HOME_DIR/vu.off" ]; then m "VU-meter na ekranie Media: wylaczony" "VU meter on the Media screen: off"; else m "VU-meter na ekranie Media: WLACZONY" "VU meter on the Media screen: ON"; fi
+    if [ -f "$HOME_DIR/navilabel.off" ]; then m "nazwa ulicy na liczniku przy menu: pokazywana" "street name in the cluster with the menu: shown"; else m "nazwa ulicy na liczniku przy menu: UKRYWANA" "street name in the cluster with the menu: HIDDEN"; fi
+    if [ -f "$HOME_DIR/bt_roller.off" ]; then m "zmiana utworu rolka: WYLACZONA" "track change with the roller: OFF"; else m "zmiana utworu rolka: wlaczona" "track change with the roller: on"; fi
+    m "auto: $(one_line "$HOME_DIR/car.txt")(domyslnie: automat, diesel, silnik rozpoznawany sam)" "car: $(one_line "$HOME_DIR/car.txt")(default: automatic, diesel, engine recognised automatically)"
     ev=$(cat /tmp/mibdash_espver.txt 2>/dev/null); nv=$(cat "$HOME_DIR/esp/version.txt" 2>/dev/null)
-    echo "program ESP: ${ev:-nieznany (starszy niz 1.0 albo brak polaczenia)}  |  w MMI z karty: ${nv:-brak}"
-    if [ -n "$nv" ] && [ "$ev" != "$nv" ]; then echo "  -> dostepna nowsza wersja ESP: GEM > MIBDash > Opcje > Wgraj program do ESP"; fi
-    [ -f "$HOME_DIR/esp/result.txt" ] && echo "ostatnia aktualizacja ESP: $(cat "$HOME_DIR/esp/result.txt")"
-    [ -x "$HOME_DIR/bin/stream-player" ] || echo "BRAK odtwarzacza: $HOME_DIR/bin/stream-player"
-    [ -f /eso/lib/gal_dualscreen/gal_dualscreen.conf ] && echo "ClusterMap: zainstalowany (moze zostac)"
-    if [ -f /tmp/mibdash.testmode ]; then echo "TRYB TESTOWY: menu wlaczone bez ESP (do restartu MMI)"
-    elif [ -f /tmp/mibdash.enable ]; then echo "ESP: polaczony od startu"; else echo "ESP: brak polaczenia od startu"; fi
-    echo "--- ostatnie wpisy ($HOME_DIR/probe.log)"
+    m "MIBDash OBD: ${ev:-wersja nieznana (starsza niz 1.0 albo brak polaczenia)}  |  w MMI z karty: ${nv:-brak}" "MIBDash OBD: ${ev:-version unknown (older than 1.0 or not connected)}  |  in the MMI from the card: ${nv:-none}"
+    if [ -n "$nv" ] && [ "$ev" != "$nv" ]; then m "  -> dostepna nowsza wersja MIBDash OBD: GEM > MIBDash > mibdash_opcje > Aktualizuj MIBDash OBD" "  -> a newer MIBDash OBD version is available: GEM > MIBDash > mibdash_options > Update MIBDash OBD"; fi
+    [ -f "$HOME_DIR/esp/result.txt" ] && m "ostatnia aktualizacja MIBDash OBD: $(cat "$HOME_DIR/esp/result.txt")" "last MIBDash OBD update: $(cat "$HOME_DIR/esp/result.txt")"
+    [ -x "$HOME_DIR/bin/stream-player" ] || m "BRAK odtwarzacza: $HOME_DIR/bin/stream-player" "player MISSING: $HOME_DIR/bin/stream-player"
+    # beta3: the cluster window taken by ClusterMap's map, or the data port busy
+    mine=$(cat /tmp/mibdash_player.pid 2>/dev/null)
+    if pidin ar 2>/dev/null | awk -v mine="$mine" '$2 ~ /(^|\/)stream-player$/ && $1 != mine { f = 1 } END { exit !f }'; then
+        m "na liczniku mapa z telefonu (ClusterMap): z ClusterMap 1.2.18+ menu MIBDash ja na chwile zastapi; ze starszym otworzy sie po jej zamknieciu" "phone map in the cluster (ClusterMap): with ClusterMap 1.2.18+ the MIBDash menu replaces it for a while; with an older one it opens after the map closes"
+    fi
+    [ -f /tmp/mibdash_port_busy ] && m "UWAGA: port danych UDP zajety - MIBDash czeka na dane z MIBDash OBD" "NOTE: the UDP data port is busy - MIBDash waits for data from MIBDash OBD"
+    [ -f /eso/lib/gal_dualscreen/gal_dualscreen.conf ] && m "ClusterMap: zainstalowany (moze zostac; do menu przy mapie z telefonu potrzebna wersja 1.2.18+)" "ClusterMap: installed (can stay; the menu over the phone map needs version 1.2.18+)"
+    # beta4c: the menu is switched on by autostart without the module too, so
+    # "connected" comes from the packets in the receiver's log, not mibdash.enable
+    if grep -q " from /" /tmp/mibdash_obd.log 2>/dev/null; then m "MIBDash OBD: polaczony od startu" "MIBDash OBD: connected since start"; else m "MIBDash OBD: brak polaczenia od startu" "MIBDash OBD: not connected since start"; fi
+    m "--- ostatnie wpisy ($HOME_DIR/probe.log)" "--- last entries ($HOME_DIR/probe.log)"
     tail -n 8 "$HOME_DIR/probe.log" 2>/dev/null
 }
 
@@ -351,36 +425,39 @@ card() {
 do_savelogs() {
     D=$1
     if [ -z "$D" ]; then
-        c=$(card) || { echo "Wloz karte SD (albo pendrive) i sprobuj jeszcze raz."; exit 0; }
+        c=$(card) || { m "Wloz karte SD (albo pendrive) i sprobuj jeszcze raz." "Insert the SD card (or a USB stick) and try again."; exit 0; }
         $MOUNT -uw "$c" 2>/dev/null
         N=1
         while [ -e "$c/MIBDash_logs/$N" ]; do N=$((N + 1)); done
         D=$c/MIBDash_logs/$N
     fi
-    mkdir -p "$D" || { echo "Nie da sie zapisac na karcie: $D"; exit 0; }
+    mkdir -p "$D" || { m "Nie da sie zapisac na karcie: $D" "Cannot write to the card: $D"; exit 0; }
     # beta2: the ESP32's own log, fetched over Wi-Fi by MIBDash.jar (EspLog)
     rm -f /tmp/mibdash_esp.done /tmp/mibdash_esp.log; : > /tmp/mibdash.esplog
     w=0
     while [ ! -f /tmp/mibdash_esp.done ] && [ $w -lt 10 ]; do sleep 1; w=$((w + 1)); done
-    [ -f /tmp/mibdash_esp.done ] || echo "MIBDash nie odpowiedzial (czy dziala?) - brak logu ESP" > /tmp/mibdash_esp.log
+    [ -f /tmp/mibdash_esp.done ] || echo "MIBDash nie odpowiedzial (czy dziala?) - brak logu MIBDash OBD" > /tmp/mibdash_esp.log
     rm -f /tmp/mibdash.esplog
     # buffer wrapped: line 2 starts mid-line - drop it
     if [ -f /tmp/mibdash_esp.log ]; then
         sed '2{/^\[/!d;}' /tmp/mibdash_esp.log > /tmp/mibdash_esp.tmp && mv /tmp/mibdash_esp.tmp /tmp/mibdash_esp.log
     fi
     do_status > "$D/status.txt" 2>&1
+    # beta3: display manager state now (read only) + the ones noted with the menu and the map
+    [ -x "$HOME_DIR/menu.sh" ] && sh "$HOME_DIR/menu.sh" gs "$D/dmdt_teraz.txt"
+    for f in /tmp/mibdash_dmdt_menu.txt /tmp/mibdash_dmdt_map.txt; do [ -f "$f" ] && cp "$f" "$D/"; done
     for f in /tmp/mibdash.log /tmp/mibdash_obd.log /tmp/mibdash_script.log /tmp/mibdash_player.log /tmp/mibdash_esp.log \
+             /tmp/mibdash_vu_bars.log \
              /tmp/mibdash.log.old /tmp/mibdash_obd.log.old "$HOME_DIR/probe.log" "$HOME_DIR/probe.log.old" \
              "$HOME_DIR/car.txt" "$HOME_DIR/settings.txt" "$HOME_DIR/trip.txt" "$HOME_DIR/perf.txt"; do
         # no VIN / IMSI / long numbers in what testers send
         # beta2: nor the MMI Wi-Fi name; the ESP log's 2nd line is cut when its RAM buffer wrapped
-        [ -f "$f" ] && sed -e 's/W[A-Z0-9]\{16\}/<VIN>/g' -e 's/[0-9]\{15\}/<NR>/g' -e 's/Wi-Fi "[^"]*"/Wi-Fi "<siec>"/g' \
-            -e 's/siec MMI "[^"]*"/siec MMI "<siec>"/g' "$f" > "$D/$(basename "$f")"
+        [ -f "$f" ] && scrub "$f" > "$D/$(basename "$f")"
     done
     grep -n -F "$TAG" "$LSD" > "$D/lsd_lines.txt" 2>&1
     sync
-    echo "Logi zapisane: $D"
-    echo "Wyslij caly ten folder autorowi."
+    m "Logi zapisane: $D" "Logs saved: $D"
+    m "Wyslij caly ten folder autorowi." "Send this whole folder to the author."
 }
 
 set_car() {
@@ -389,48 +466,51 @@ set_car() {
     { grep -v "^$key=" "$HOME_DIR/car.txt" 2>/dev/null; echo "$key=$val"; } > "$HOME_DIR/car.txt.new"
     mv -f "$HOME_DIR/car.txt.new" "$HOME_DIR/car.txt"
     sync
-    say "ustawiono $key=$val (widac po ponownym wejsciu w karte)"
+    sayl "ustawiono $key=$val (widac po ponownym wejsciu w karte)" "set $key=$val (shown after opening the page again)"
 }
 
 case "$1" in
+    gem) shift; sh "$0" "$@" 2>&1 | gemwrap ;;
     check) do_check "$2" ;;
-    diag) do_diag "${2:-$HOME_DIR}" ;;
     install) do_install "$2" "$3" ;;
     uninstall) do_uninstall ;;
     uninstall-arm)
         : > /tmp/mibdash.uninstall
         ( sleep 60; rm -f /tmp/mibdash.uninstall ) > /dev/null 2>&1 &
-        echo "Potwierdzone. W ciagu 60 s wybierz 'Odinstaluj - krok 2'." ;;
+        m "Potwierdzone. W ciagu 60 s wybierz 'Odinstaluj - krok 2'." "Confirmed. Within 60 s choose 'Uninstall - step 2'." ;;
     uninstall-now)
         if [ -f /tmp/mibdash.uninstall ]; then rm -f /tmp/mibdash.uninstall; do_uninstall
-        else echo "Najpierw 'Odinstaluj - krok 1' (potwierdzenie), potem w ciagu 60 s krok 2."; fi ;;
+        else m "Najpierw 'Odinstaluj - krok 1' (potwierdzenie), potem w ciagu 60 s krok 2." "First 'Uninstall - step 1' (confirm), then step 2 within 60 s."; fi ;;
     status) do_status ;;
-    menu-on) rm -f "$HOME_DIR/menu.off"; sync; say "menu na liczniku: WLACZONE" ;;
-    menu-off) : > "$HOME_DIR/menu.off"; sync; [ -x "$HOME_DIR/menu.sh" ] && sh "$HOME_DIR/menu.sh" hide; say "menu na liczniku: WYLACZONE (mapa zostaje)" ;;
-    test-menu)
-        # menu without the ESP32, until the next MMI restart (/tmp is RAM)
-        rm -f "$HOME_DIR/menu.off"; : > /tmp/mibdash.testmode; : > /tmp/mibdash.enable
-        say "menu WLACZONE bez ESP (test do restartu MMI): przytrzymaj rolke na zakladce NAV; parametry pokaza --" ;;
-    bt-roller-on|bt-on) rm -f "$HOME_DIR/bt_roller.off"; sync; say "zmiana utworu rolka: WLACZONA" ;;
-    bt-roller-off|bt-off) : > "$HOME_DIR/bt_roller.off"; sync; say "zmiana utworu rolka: WYLACZONA" ;;
+    menu-on) rm -f "$HOME_DIR/menu.off"; sync; sayl "menu na liczniku: WLACZONE" "cluster menu: ON" ;;
+    menu-off) : > "$HOME_DIR/menu.off"; sync; [ -x "$HOME_DIR/menu.sh" ] && sh "$HOME_DIR/menu.sh" hide; sayl "menu na liczniku: WYLACZONE (mapa zostaje)" "cluster menu: OFF (the map stays)" ;;
+    autostart-on) rm -f "$HOME_DIR/menu.off" "$HOME_DIR/autostart.off"; sync; sayl "autostart: WLACZONY. Menu otworzy sie samo po przejsciu licznika na zakladke NAV (takze bez wpietego MIBDash OBD; dane pojawia sie po jego podlaczeniu)." "autostart: ON. The menu opens by itself when the cluster switches to the NAV tab (also without MIBDash OBD plugged in; data appear once it is connected)." ;;
+    autostart-off) : > "$HOME_DIR/autostart.off"; sync; sayl "autostart: WYLACZONY (menu: klik rolka na zakladce NAV, gdy MIBDash OBD jest polaczony)" "autostart: OFF (menu: click the roller on the NAV tab when MIBDash OBD is connected)" ;;
+    vu-on) rm -f "$HOME_DIR/vu.off"; sync; sayl "VU-meter na ekranie Media: WLACZONY (muzyka z Bluetooth). Zmiana widoczna w ciagu 5 s." "VU meter on the Media screen: ON (Bluetooth music). The change shows within 5 s." ;;
+    vu-off) : > "$HOME_DIR/vu.off"; sync; sayl "VU-meter na ekranie Media: WYLACZONY. Zmiana widoczna w ciagu 5 s." "VU meter on the Media screen: OFF. The change shows within 5 s." ;;
+    streetname-on|streetname_on) : > "$HOME_DIR/navilabel.off"; sync; sayl "nazwa ulicy / numer drogi na liczniku przy otwartym menu: POKAZYWANA (jak w mapie telefonu)" "street name / road number in the cluster with the menu open: SHOWN" ;;
+    streetname-off|streetname_off) rm -f "$HOME_DIR/navilabel.off"; sync; sayl "nazwa ulicy / numer drogi na liczniku przy otwartym menu: UKRYWANA" "street name / road number in the cluster with the menu open: HIDDEN" ;;
+    bt-roller-on|bt-on) rm -f "$HOME_DIR/bt_roller.off"; sync; sayl "zmiana utworu rolka: WLACZONA" "track change with the roller: ON" ;;
+    bt-roller-off|bt-off) : > "$HOME_DIR/bt_roller.off"; sync; sayl "zmiana utworu rolka: WYLACZONA" "track change with the roller: OFF" ;;
     car-auto) set_car gearbox auto ;;
     car-manual) set_car gearbox manual ;;
     car-diesel) set_car fuel diesel ;;
     car-petrol) set_car fuel petrol ;;
     car-30tdi) set_car engine 30tdi ;;
+    car-30bitdi) set_car engine 30bitdi ;;
     car-20tdi) set_car engine 20tdi ;;
-    car-show) echo "auto: $(one_line "$HOME_DIR/car.txt")(domyslnie 3.0 TDI, automat, diesel)" ;;
+    car-show) m "auto: $(one_line "$HOME_DIR/car.txt")(domyslnie: automat, diesel, silnik rozpoznawany sam)" "car: $(one_line "$HOME_DIR/car.txt")(default: automatic, diesel, engine recognised automatically)" ;;
     savelogs) do_savelogs "$2" ;;
     esp-update)
-        [ -f "$HOME_DIR/esp/firmware.bin" ] || { echo "Brak nowego programu ESP - zainstaluj paczke MIBDash z karty SD."; exit 0; }
-        [ -f /tmp/mibdash_espver.txt ] || echo "Uwaga: ESP nie zglasza wersji - pierwsza wersja z aktualizacja przez Wi-Fi musi byc wgrana kablem USB."
+        [ -f "$HOME_DIR/esp/firmware.bin" ] || { m "Brak nowego programu MIBDash OBD - zainstaluj paczke MIBDash z karty SD." "No new MIBDash OBD program - install the MIBDash package from the SD card."; exit 0; }
+        [ -f /tmp/mibdash_espver.txt ] || m "Uwaga: MIBDash OBD nie zglasza wersji - pierwsza wersja z aktualizacja przez Wi-Fi musi byc wgrana kablem USB." "Note: MIBDash OBD does not report its version - the first version with Wi-Fi updates must be flashed over USB."
         rm -f "$HOME_DIR/esp/result.txt"
         : > /tmp/mibdash.espupdate
-        echo "Wysylanie programu do ESP (auto musi stac, zaplon wlaczony)..."
+        m "Wysylanie programu do MIBDash OBD ..." "Sending the program to MIBDash OBD ..."
         n=0
         while [ ! -f "$HOME_DIR/esp/result.txt" ] && [ $n -lt 60 ]; do sleep 1; n=$((n + 1)); done
-        if [ -f "$HOME_DIR/esp/result.txt" ]; then cat "$HOME_DIR/esp/result.txt"; else echo "Trwa jeszcze - sprawdz wynik w 'Status' za chwile."; fi ;;
-    arm) rm -f "$HOME_DIR/starting" "$HOME_DIR/fail1" "$HOME_DIR/disabled"; sync; say "wlaczone ponownie - zadziala po restarcie MMI" ;;
+        if [ -f "$HOME_DIR/esp/result.txt" ]; then cat "$HOME_DIR/esp/result.txt"; else m "Trwa jeszcze - sprawdz wynik w 'Status' za chwile." "Still running - check the result in 'Status' in a moment."; fi ;;
+    arm) rm -f "$HOME_DIR/starting" "$HOME_DIR/fail1" "$HOME_DIR/disabled"; sync; sayl "wlaczone ponownie - zadziala po restarcie MMI" "re-enabled - works after an MMI restart" ;;
     bt-next) : > /tmp/mibdash.btnext ;;
     bt-prev) : > /tmp/mibdash.btprev ;;
     log) for f in /tmp/mibdash.log /tmp/mibdash_obd.log /tmp/mibdash_script.log /tmp/mibdash_player.log; do echo "== $f"; tail -n 40 "$f" 2>/dev/null; done ;;
