@@ -2,11 +2,11 @@
 
 **Ukryte dane Twojego auta – prosto na liczniku.**
 
-Dane silnika na żywo, stan filtra DPF, odczyt błędów i pomiar osiągów na wirtualnym liczniku aut z systemem MIB2 (Audi A6/A7 C7). Mały moduł ESP32 w gnieździe OBD + menu obsługiwane rolką w kierownicy – bez dodatkowych ekranów, kabli przez kabinę i aplikacji w telefonie.
+Dane silnika na żywo, stan filtra DPF, temperatura oleju skrzyni, odczyt błędów i pomiar osiągów na wirtualnym kokpicie Audi A6/A7 C7 FL z fabrycznym MMI. Moduł **MIBDash OBD** w gnieździe OBD + menu obsługiwane rolką w kierownicy – bez dodatkowych ekranów, kabli przez kabinę i aplikacji w telefonie.
 
 > 🇬🇧 [English summary below](#english)
 
-> ⚠️ **Wersja 1.0-beta2 – testy.** Część MMI (menu, instalator z karty SD, ekran w GEM) działa w aucie autora. **Program modułu ESP32 i instrukcja jego złożenia pojawią się w repozytorium wkrótce** – bez modułu menu nie dostaje danych z auta. Paczki do pobrania: zakładka [Releases](../../releases) (po zakończeniu testów).
+📥 **Pobierz:** [Releases](../../releases) · 📖 **Instrukcja (PL/EN):** [MANUAL.md](MANUAL.md)
 
 ---
 
@@ -14,15 +14,16 @@ Dane silnika na żywo, stan filtra DPF, odczyt błędów i pomiar osiągów na w
 
 | | |
 |---|---|
-| **Parametry na żywo** | olej silnika, płyn chłodzący, olej skrzyni, doładowanie, obroty, prędkość, napięcie akumulatora |
-| **DPF** | sadza obliczona i zmierzona, zapełnienie, różnica ciśnień, temperatury przed i za filtrem, km od ostatniego wypalania, rozróżnienie wypalania aktywnego i pasywnego |
-| **Ostrzeżenie „NIE GAŚ SILNIKA”** | gdy trwa aktywne wypalanie DPF, a auto stoi |
-| **Statystyki przejazdu** | prędkość, doładowanie i obroty maks., dystans, czas, średnie spalanie, zużyte paliwo, maks. temperatury olejów, czas wypalania DPF |
-| **Osiągi** | 0–100 km/h, 60–120 km/h i 200 m ze startu zatrzymanego, rekordy z możliwością kasowania |
-| **Odczyt błędów** | silnik, skrzynia, ABS/ESP, poduszki, bramka – z opisem kodu; kasowanie tylko na postoju |
-| **Muzyka przez Bluetooth** | rolka w kierownicy zmienia utwór na zakładce Media licznika – bez żadnych ustawień w telefonie |
+| **Parametry na żywo** | olej silnika, płyn chłodzący, olej skrzyni, doładowanie, obroty, temperatura powietrza przed i za intercoolerem, napięcie |
+| **DPF** | sadza obliczona i zmierzona, zapełnienie, różnica ciśnień, temperatury przed i za filtrem, dystans i czas od wypalania, wypalanie aktywne / pasywne |
+| **Ostrzeżenie o wypalaniu** | „Nie gaś silnika” w trakcie, „Wypalanie zakończone” po |
+| **Statystyki przejazdu** | dystans, czas, średnie spalanie, zużyte paliwo, maksima doładowania, obrotów i temperatur |
+| **Osiągi** | 0–100 km/h, 60–120 km/h i 200 m, z rekordami |
+| **Błędy** | odczyt i kasowanie: silnik, skrzynia, ABS/ESP, poduszki, bramka (kasowanie tylko na postoju) |
+| **Media** | VU-metr na ekranie „Teraz odtwarzane”, zmiana utworu Bluetooth rolką na zakładce Media |
+| **Język** | polski albo angielski |
 
-Wszystko obsługujesz rolką w kierownicy: **przytrzymanie** na zakładce NAV otwiera menu, **obrót** przełącza karty, **kliknięcie** zatwierdza, przycisk **☰** cofa.
+Obsługa rolką w kierownicy: menu otwiera się samo po przejściu licznika na zakładkę NAV (albo kliknięciem rolki), **obrót** przełącza karty, **kliknięcie** zatwierdza, **przytrzymanie** wraca do mapy.
 
 <p align="center">
   <img src="docs/img/dpf_silnik.png" width="800" alt="Ekrany DPF i parametrów silnika">
@@ -35,20 +36,15 @@ Wszystko obsługujesz rolką w kierownicy: **przytrzymanie** na zakładce NAV ot
 
 ## Wymagania
 
-| | Przetestowane | Do sprawdzenia przez testerów |
-|---|---|---|
-| **Auto** | Audi A6 C7 FL | |
-| **MMI** | MHI2_ER_AU57x, oprogramowanie K3663 | |
-| **Silnik** | 3.0 TDI CRTD | 2.0 TDI, silniki benzynowe |
-| **Skrzynia** | S tronic 0B5 | skrzynia manualna, inne automaty |
+| | |
+|---|---|
+| **Auto** | Audi A6/A7 C7 FL |
+| **MMI** | tylko **MHI2_ER_AU57x_K3663_1** – na innych wersjach instalator niczego nie zmienia |
+| **Moduł** | **MIBDash OBD** – w celu zakupu skontaktuj się z autorem |
+| **Nośnik** | karta SD albo pendrive (FAT32) |
+| **ClusterMap** (opcjonalnie) | 1.2.18+, jeśli używasz mapy z telefonu na liczniku |
 
-Potrzebne części do modułu OBD:
-- ESP32-C3 (np. SuperMini),
-- transceiver CAN SN65HVD230,
-- wtyk OBD-II,
-- przetwornica 12 V → 5 V (np. MP1584) z zabezpieczeniami.
-
-Schemat podłączenia i pełna instrukcja pojawią się w dokumentacji przed pierwszym wydaniem.
+Przetestowane silniki: 3.0 TDI, 3.0 BiTDI, 2.0 TDI (diesel). Skrzynie: S tronic DL501, ZF 8HP, manualna. Silniki benzynowe – w planach.
 
 ---
 
@@ -57,49 +53,35 @@ Schemat podłączenia i pełna instrukcja pojawią się w dokumentacji przed pie
 ```
  Auto (CAN, gniazdo OBD)
           │
-   [ moduł ESP32 + CAN ]  ── odczytuje parametry przez OBD-II / UDS
+   [ moduł MIBDash OBD ]  ── odczytuje parametry przez OBD-II / UDS
           │  Wi-Fi (hotspot MMI)
           ▼
    [ MMI – MIBDash ]      ── rysuje ekrany i obsługuje rolkę w kierownicy
           │
           ▼
-   [ wirtualny licznik, zakładka NAV ]
+   [ wirtualny kokpit, zakładka NAV ]
 ```
 
-Moduł tylko **czyta** dane ze sterowników (oraz kasuje błędy na wyraźne polecenie, wyłącznie na postoju). Niczego nie programuje i nie zmienia w sterownikach.
+Moduł tylko **czyta** dane ze sterowników (kody błędów kasuje wyłącznie na Twoje polecenie i tylko na postoju). Niczego w aucie nie programuje. Aktualizuje się z poziomu MMI (zielone menu), także w czasie jazdy.
 
 ---
 
-## Instalacja (MMI)
+## Instalacja (skrót)
 
-Bez SSH, bez M.I.B. i bez toolboxa – tylko karta SD:
-1. Zawartość paczki `karta_SD` (plik `metainfo2.txt` + folder `MIBDash`) na kartę SD (FAT32), karta do gniazda SD1.
-2. Wejdź do czerwonego menu serwisowego (REM – Red Engineering Menu): przy włączonym zapłonie i w pełni uruchomionym MMI **przytrzymaj jednocześnie lewy górny przycisk przy pokrętle i przycisk BACK** przez kilka sekund, aż pojawi się ekran z czerwonymi napisami (Audi A6/A7 C7 FL).
-3. W REM wybierz *Software updates/versions* (w polskim MMI: *Aktualiz. oprogram.*) → **Update** (prawy dolny róg ekranu) → karta **SD 1** → **MIBDash 1.0-beta2** → uruchom aktualizację i poczekaj do końca. Na liście modułów MIBDash pokaże **OK** – wybierz **Kontynuuj**.
-4. MMI uruchomi się ponownie. Po restarcie wybierz **Przerwij** przy sprawdzaniu wersji.
-5. Gdy MMI w pełni się uruchomi, zrób reset MMI: **przytrzymaj jednocześnie MENU, środkowe pokrętło i prawy górny przycisk przy pokrętle**, aż ekran zgaśnie. Dopiero po tym restarcie MIBDash zaczyna działać.
+1. Pobierz `MIBDash_<wersja>.zip` z [Releases](../../releases) i rozpakuj na kartę SD albo pendrive (FAT32) – w głównym folderze mają być `metainfo2.txt` i folder `MIBDash`.
+2. Zapłon włączony, karta do gniazda SD1 (pendrive do USB).
+3. Czerwone menu (REM): przytrzymaj lewy górny przycisk przy pokrętle + BACK → Aktualizacja oprogramowania → Update → karta SD 1 (albo USB) → MIBDash → Kontynuuj.
+4. Po uruchomieniu MMI zrób reset: MENU + środkowe pokrętło + prawy górny przycisk.
+5. Połącz moduł z hotspotem MMI (sieć MIBDash-OBD-XXXX, strona mibdashobd.local).
 
-Instalator najpierw sprawdza zgodność (oprogramowanie MMI, pliki systemowe, komplet plików, wolne miejsce) i nic nie zmienia, jeśli coś się nie zgadza. Kopię zapasową tego, co zmienia, zapisuje na kartę (`MIBDash_backup`). Ponowna instalacja działa jak aktualizacja – ustawienia i rekordy zostają. Bezpiecznik startu: dwa nieudane starty z rzędu i MMI uruchamia się bez MIBDash.
-
-Po instalacji w zielonym menu (GEM – Green Engineering Menu): **przytrzymaj jednocześnie lewy dolny przycisk przy pokrętle i przycisk BACK** przez kilka sekund → **mibdash**:
-- status, menu na liczniku wł./wył., zapis logów na kartę SD (razem z logiem modułu ESP),
-- ustawienia auta (skrzynia automat/manual, diesel/benzyna – benzyna chowa kartę DPF),
-- zmiana utworu rolką wł./wył., aktualizacja programu modułu ESP z karty (przez Wi-Fi),
-- tryb testowy: menu na liczniku bez modułu ESP (do restartu MMI) – do sprawdzenia instalacji i menu bez kostki,
-- **odinstalowanie** w dwóch krokach – MMI wraca do stanu fabrycznego.
-
-Odinstalować można też z karty: pusty plik `UNINSTALL.txt` w folderze `MIBDash` i ponowne Update z SD.
-
-## Pobieranie
-
-Gotowe pliki do wgrania na kartę SD są w zakładce [Releases](../../releases): pobierz `MIBDash_<wersja>.zip`, rozpakuj i skopiuj zawartość folderu `karta_SD` na kartę (punkt 1 instalacji).
+Pełna instrukcja, ustawienia w zielonym menu (GEM), odinstalowanie i rozwiązywanie problemów: **[MANUAL.md](MANUAL.md)**.
 
 ---
 
 ## Zastrzeżenia
 
 - Korzystasz na **własną odpowiedzialność**. Modyfikacja oprogramowania MMI i podłączanie urządzeń do gniazda OBD może wpłynąć na gwarancję i działanie auta.
-- Projekt **nie jest powiązany z AUDI AG ani grupą Volkswagen**. Nazwy Audi, MMI, Virtual Cockpit i S tronic są znakami towarowymi ich właścicieli i służą tu wyłącznie do opisania zgodności.
+- Projekt **nie jest powiązany z AUDI AG, grupą Volkswagen ani Harman**. Nazwy Audi, MMI, Virtual Cockpit i S tronic są znakami towarowymi ich właścicieli i służą tu wyłącznie do opisania zgodności.
 - Kasowanie błędów usuwa je z pamięci sterowników – nie naprawia usterki.
 
 ---
@@ -123,17 +105,19 @@ Jeśli MIBDash Ci się przydaje, możesz postawić kawę – datki idą na sprz�
 
 ## Licencja
 
-[GNU GPL v3](LICENSE) – możesz używać, zmieniać i rozpowszechniać projekt, pod warunkiem że zmienione wersje również udostępnisz na tej samej licencji. Elementy zewnętrzne i ich licencje: [THIRD_PARTY.md](THIRD_PARTY.md).
+[GNU GPL v3](LICENSE) – część MMI. Elementy zewnętrzne i ich licencje: [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ---
 
 <a id="english"></a>
 ## English
 
-**MIBDash** shows live engine data, DPF status, fault codes and a performance timer on the virtual instrument cluster of MIB2 cars (Audi A6/A7 C7). A small ESP32 module in the OBD port reads the data and sends it over Wi-Fi to the MMI, which draws its own screens in the cluster's NAV window. Everything is controlled with the steering wheel roller. Bonus: the roller skips Bluetooth tracks on the cluster's Media tab, with no phone settings needed.
+**MIBDash** shows live engine data, DPF status, gearbox oil temperature, fault codes and a performance timer on the virtual cockpit of the Audi A6/A7 C7 FL with the factory MMI. The **MIBDash OBD** module in the OBD port reads the car and sends the data over Wi-Fi to the MMI, which draws its own screens in the cluster's NAV tab. Everything is controlled with the steering wheel roller. Bonus: a VU meter on the Media screen and Bluetooth track skipping with the roller.
 
-**Status:** in testing. Tested on Audi A6 C7 FL 2015, MMI MHI2_ER_AU57x K3663, 3.0 TDI CRTD, S tronic 0B5. The user interface is currently in Polish.
+- **Download:** [Releases](../../releases) · **Manual (PL/EN):** [MANUAL.md](MANUAL.md)
+- **Requirements:** MMI **MHI2_ER_AU57x_K3663_1** only · **MIBDash OBD** module (contact the author) · SD card or USB stick (FAT32) · optionally ClusterMap 1.2.18+
+- **Tested:** 3.0 TDI, 3.0 BiTDI, 2.0 TDI (diesel); S tronic DL501, ZF 8HP and manual gearboxes. Polish and English user interface.
 
-Use at your own risk. Not affiliated with AUDI AG or the Volkswagen Group. Licensed under [GPLv3](LICENSE).
+Use at your own risk. Not affiliated with AUDI AG, the Volkswagen Group or Harman. Licensed under [GPLv3](LICENSE).
 
 If you find it useful, you can [buy me a coffee](https://cuplink.to/l0r3k).
