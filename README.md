@@ -39,7 +39,7 @@ Obsługa rolką w kierownicy: menu otwiera się samo po przejściu licznika na z
 | | |
 |---|---|
 | **Auto** | Audi A6/A7 C7 FL |
-| **MMI** | tylko **MHI2_ER_AU57x_K3663_1** – na innych wersjach instalator niczego nie zmienia |
+| **MMI** | **MHI2_ER_AU57x_K3663** (sprawdzone na K3663 i K3663_1) – na innych wersjach instalator niczego nie zmienia |
 | **Moduł** | **MIBDash OBD** – w celu zakupu skontaktuj się z autorem |
 | **Nośnik** | karta SD albo pendrive (FAT32) |
 | **ClusterMap** (opcjonalnie) | 1.2.18+, jeśli używasz mapy z telefonu na liczniku |
@@ -115,7 +115,7 @@ Jeśli MIBDash Ci się przydaje, możesz postawić kawę – datki idą na sprz�
 **MIBDash** shows live engine data, DPF status, gearbox oil temperature, fault codes and a performance timer on the virtual cockpit of the Audi A6/A7 C7 FL with the factory MMI. The **MIBDash OBD** module in the OBD port reads the car and sends the data over Wi-Fi to the MMI, which draws its own screens in the cluster's NAV tab. Everything is controlled with the steering wheel roller. Bonus: a VU meter on the Media screen and Bluetooth track skipping with the roller.
 
 - **Download:** [Releases](../../releases) · **Manual (PL/EN):** [INSTRUKCJA.md](INSTRUKCJA.md)
-- **Requirements:** MMI **MHI2_ER_AU57x_K3663_1** only · **MIBDash OBD** module (contact the author) · SD card or USB stick (FAT32) · optionally ClusterMap 1.2.18+
+- **Requirements:** MMI **MHI2_ER_AU57x_K3663** (K3663 or K3663_1) · **MIBDash OBD** module (contact the author) · SD card or USB stick (FAT32) · optionally ClusterMap 1.2.18+
 - **Tested:** 3.0 TDI, 3.0 BiTDI, 2.0 TDI (diesel); S tronic DL501, ZF 8HP and manual gearboxes. Polish and English user interface.
 
 Use at your own risk. Not affiliated with AUDI AG, the Volkswagen Group or Harman. Licensed under [GPLv3](LICENSE).

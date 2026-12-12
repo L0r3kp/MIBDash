@@ -10,7 +10,7 @@ MIBDash 1.0 dodaje do Audi A6 C7 z fabrycznym MMI własne menu na zakładce NAV 
 
 | Element | Wymaganie |
 | --- | --- |
-| Oprogramowanie MMI | **tylko MHI2\_ER\_AU57x\_K3663\_1** – inne wersje instalator odrzuca i niczego nie zmienia |
+| Oprogramowanie MMI | **MHI2\_ER\_AU57x\_K3663** (sprawdzone na K3663 i K3663\_1) – inne wersje instalator odrzuca i niczego nie zmienia |
 | Aktualizacja MMI | jeśli masz inną wersję zaczynającą się od MHI2\_ER\_AU57x: możliwa aktualizacja do K3663 – skontaktuj się z autorem |
 | Moduł | MIBDash OBD w gnieździe OBD – bez niego menu działa, ale parametry pokazują „--” W celu zakupu modułu skontaktuj się z autorem. |
 | Karta SD | do instalacji i do zapisu logów (zamiast karty może być pendrive) |
@@ -53,7 +53,7 @@ Instalacja zajmuje ok. 10 minut: karta SD w MMI, jedno uruchomienie z menu serwi
 1. Rozpakuj paczkę na kartę SD albo pendrive sformatowane jako FAT32. Bezpośrednio na karcie (pendrivie) mają się znajdować plik `metainfo2.txt` i folder `MIBDash`.
 2. Włącz zapłon (najlepiej silnik pracuje albo podłączony prostownik).
 3. Włóż kartę do gniazda SD1 (pendrive do gniazda USB).
-4. Otwórz czerwone menu (REM): przytrzymaj razem lewy górny przycisk przy pokrętle i BACK przez kilka sekund. W zakładce Engineering → Aktualna wersja sprawdź „Wersja ciągu”: musi być MHI2\_ER\_AU57x\_K3663\_1. Potem wybierz „Aktualizacja” (prawy dolny róg).
+4. Otwórz czerwone menu (REM): przytrzymaj razem lewy górny przycisk przy pokrętle i BACK przez kilka sekund. W zakładce Engineering → Aktualna wersja sprawdź „Wersja ciągu”: musi zaczynać się od MHI2\_ER\_AU57x\_K3663 (np. MHI2\_ER\_AU57x\_K3663 albo MHI2\_ER\_AU57x\_K3663\_1). Potem wybierz „Aktualizacja” (prawy dolny róg).
 
     <img src="docs/img/instalacja/01_wersja_mmi.jpg" width="380" alt="01_wersja_mmi">
 
@@ -90,7 +90,7 @@ Ponowna instalacja i aktualizacja to ta sama procedura. Ustawienia i rekordy zos
 
 **Język:** pusty plik `PL.txt` albo `EN.txt` w folderze `MIBDash` na karcie wybiera przy instalacji język zielonego menu (GEM), komunikatów i menu na liczniku. Domyślnie w paczce nie ma żadnego z tych plików i instalacja jest po polsku. Ponowna instalacja bez pliku zostawia wcześniej wybrany język. Po zmianie języka zrób reset MMI. Język samego menu na liczniku można też zmienić w jego Ustawieniach, nie zmienia to jednak języka w GEM (trzeba wykonać ponowną instalację z plikiem EN.txt albo PL.txt).
 
-Na innym oprogramowaniu MMI niż K3663\_1 instalator niczego nie zmienia: zapisuje tylko wynik sprawdzenia (`install_result.txt`). Prześlij go autorowi.
+Na oprogramowaniu MMI innym niż K3663 lub K3663\_1 instalator niczego nie zmienia: zapisuje tylko wynik sprawdzenia (`install_result.txt`). Prześlij go autorowi.
 
 ### 2. Moduł MIBDash OBD – pierwsze połączenie
 
@@ -161,7 +161,7 @@ MIBDash 1.0 adds its own menu to the NAV tab of the instrument cluster in an Aud
 
 | Item | Requirement |
 | --- | --- |
-| MMI software | **MHI2\_ER\_AU57x\_K3663\_1 only** – the installer refuses other versions and changes nothing |
+| MMI software | **MHI2\_ER\_AU57x\_K3663** (tested on K3663 and K3663\_1) – the installer refuses other versions and changes nothing |
 | MMI update | on another version starting with MHI2\_ER\_AU57x: an update to K3663 is available – contact the author |
 | Module | MIBDash OBD in the OBD port – without it the menu works, values show "--" To buy the module, contact the author. |
 | SD card | for installing and for saving logs (a USB stick works too) |
@@ -200,7 +200,7 @@ MIBDash 1.0 adds its own menu to the NAV tab of the instrument cluster in an Aud
 ### 1. Installing on the MMI
 
 1. Unpack the MIBDash package onto an empty SD card or USB stick formatted as FAT32 and insert it into slot SD1 (a stick into a USB port). The metainfo2.txt file and the MIBDash folder must be directly on the card (stick).
-2. With the engine running (or the MMI on and a charger connected), open the red menu: hold the **upper-left button** next to the knob and **BACK** together for a few seconds. In the Engineering tab → Current version check the train version: it must be MHI2\_ER\_AU57x\_K3663\_1. Then choose **Update** (bottom right). The photos below show a Polish MMI; the menu items are in the same places in every language.
+2. With the engine running (or the MMI on and a charger connected), open the red menu: hold the **upper-left button** next to the knob and **BACK** together for a few seconds. In the Engineering tab → Current version check the train version: it must start with MHI2\_ER\_AU57x\_K3663 (e.g. MHI2\_ER\_AU57x\_K3663 or MHI2\_ER\_AU57x\_K3663\_1). Then choose **Update** (bottom right). The photos below show a Polish MMI; the menu items are in the same places in every language.
 
     <img src="docs/img/instalacja/01_wersja_mmi.jpg" width="380" alt="01_wersja_mmi">
 
@@ -233,7 +233,7 @@ MIBDash 1.0 adds its own menu to the NAV tab of the instrument cluster in an Aud
 
 9. After the restart check `install_result.txt` on the SD card. The installer also saves a copy of the original files in the `MIBDash_backup` folder – keep it.
 
-On any MMI version other than K3663\_1 the installer stops and changes nothing.
+On any MMI version other than K3663 or K3663\_1 the installer stops and changes nothing.
 
 **Language:** to get the green menu (GEM), the messages and the cluster menu in English, create an empty file `EN.txt` in the `MIBDash` folder on the card before installing (`PL.txt` switches back to Polish). By default the package contains neither file and installs in Polish. A reinstall without the file keeps the language chosen before. Restart the MMI after changing the language. The cluster menu's language can also be changed in its Settings, but that does not change the GEM language (reinstall with EN.txt or PL.txt for that).
 
