@@ -79,6 +79,11 @@ Instalacja zajmuje ok. 10 minut: karta SD w MMI, jedno uruchomienie z menu serwi
     <img src="docs/img/instalacja/11_przerwij.jpg" width="380" alt="11_przerwij"> <img src="docs/img/instalacja/12_restart_koniec.jpg" width="380" alt="12_restart_koniec">
 
 10. Gdy MMI w pełni się uruchomi, zrób reset MMI: przytrzymaj razem MENU, środkowe pokrętło i prawy górny przycisk przy pokrętle, aż ekran zgaśnie. Dopiero po tym MIBDash zaczyna działać.
+
+    Po resecie w GEM → MIBDash → Status powinno być „MIBDash 1.0”, a przy podłączonym module „MIBDash OBD: 1.0”.
+
+    <img src="docs/img/instalacja/13_gem_status.jpg" width="380" alt="13_gem_status">
+
 11. Wynik instalacji jest w pliku `MIBDash/install_result.txt` na karcie (ostatnia linia: GOTOWE). Kopia zmienionych plików MMI: folder `MIBDash_backup/<numer>`.
 
 Ponowna instalacja i aktualizacja to ta sama procedura. Ustawienia i rekordy zostają.
@@ -100,6 +105,8 @@ Zmiana sieci: wyjmij moduł z gniazda OBD i włóż go z powrotem 3 razy z rzęd
 Moduł zasypia ok. 1 minuty po zgaszeniu MMI i silnika (nigdy w ciągu pierwszych 2 minut po wpięciu). Śpiąc, co 30 s sprawdza, czy MMI się włączyło, więc budzi się najpóźniej ok. 30 s po włączeniu MMI (po postoju dłuższym niż 3 dni albo przy niskim napięciu akumulatora sprawdza rzadziej, co 2 minuty). Nie trzeba go wypinać na noc.
 
 ### 3. Obsługa na liczniku
+
+<img src="docs/img/instalacja/14_licznik_silnik.jpg" width="560" alt="Menu MIBDash na liczniku – strona Silnik">
 
 | Akcja | Gdzie | Co robi |
 | --- | --- | --- |
@@ -219,6 +226,11 @@ MIBDash 1.0 adds its own menu to the NAV tab of the instrument cluster in an Aud
     <img src="docs/img/instalacja/11_przerwij.jpg" width="380" alt="11_przerwij"> <img src="docs/img/instalacja/12_restart_koniec.jpg" width="380" alt="12_restart_koniec">
 
 8. Restart the MMI: hold **MENU + knob + upper-right button** together until the screen goes dark.
+
+    After the restart GEM → MIBDash → Status should show "MIBDash 1.0" and, with the module connected, "MIBDash OBD: 1.0".
+
+    <img src="docs/img/instalacja/13_gem_status.jpg" width="380" alt="13_gem_status">
+
 9. After the restart check `install_result.txt` on the SD card. The installer also saves a copy of the original files in the `MIBDash_backup` folder – keep it.
 
 On any MMI version other than K3663\_1 the installer stops and changes nothing.
@@ -236,6 +248,8 @@ On any MMI version other than K3663\_1 the installer stops and changes nothing.
 The module goes to sleep about a minute after the MMI and the engine are switched off (never in the first 2 minutes after plugging in). While asleep it checks every 30 s whether the MMI is on, so it wakes up at most about 30 s after the MMI starts (after more than 3 days parked, or with a low battery voltage, it checks less often, every 2 minutes). There is no need to unplug it overnight.
 
 ### 3. Controls
+
+<img src="docs/img/instalacja/14_licznik_silnik.jpg" width="560" alt="MIBDash menu on the cluster – Engine page">
 
 | Action | Effect |
 | --- | --- |
