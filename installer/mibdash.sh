@@ -116,7 +116,7 @@ make_lsd() {
         { print }
         $0 == jxe {
             print "MIBDASH_JAR=/eso/hmi/lsd/jars/MIBDash.jar " tag
-            print "if [ -f " d "/starting ]; then rm -f " d "/starting; if [ -f " d "/fail1 ]; then : > " d "/disabled; else : > " d "/fail1; fi; fi " tag
+            print "if [ -f " d "/starting ]; then rm -f " d "/starting; if [ -f " d "/fail2 ]; then : > " d "/disabled; elif [ -f " d "/fail1 ]; then : > " d "/fail2; else : > " d "/fail1; fi; fi " tag
             print "if [ -f $MIBDASH_JAR ] && [ ! -f " d "/disabled ]; then : > " d "/starting; BOOTCLASSPATH=\"$BOOTCLASSPATH:$MIBDASH_JAR\"; fi " tag
         }' > "$NEW" || fail "awk"
     base=$(grep -v -F "$OLD_TAG" "$LSD" | grep -v -F "$TAG" | wc -l)
@@ -349,7 +349,7 @@ do_install() {
     # 4. the test version's leftovers
     if [ -d "$OLD_DIR" ]; then rm -rf "$OLD_DIR"; sayl "usunieto wersje testowa ($OLD_DIR)" "test version removed ($OLD_DIR)"; fi
     rm -f "$PERSIST/cmprobe.sh" "$PERSIST/cmprobe_p2.jar" "$PERSIST/cmprobe.starting" "$PERSIST/cmprobe.fail1" "$PERSIST/cmprobe.disabled"
-    rm -f "$HOME_DIR/starting" "$HOME_DIR/fail1" "$HOME_DIR/disabled"
+    rm -f "$HOME_DIR/starting" "$HOME_DIR/fail1" "$HOME_DIR/fail2" "$HOME_DIR/disabled"
     sync
     grep -n -F "$TAG" "$LSD"
     sayl "zainstalowano MIBDash $VERSION" "MIBDash $VERSION installed"
@@ -389,7 +389,8 @@ do_status() {
     m "MIBDash $(cat "$HOME_DIR/version.txt" 2>/dev/null || echo '(brak)')  |  MMI: $(train)" "MIBDash $(cat "$HOME_DIR/version.txt" 2>/dev/null || echo '(none)')  |  MMI: $(train)"
     if [ "$(count "$TAG" "$LSD")" -eq 3 ] && [ -f "$JAR" ]; then m "zainstalowany: TAK" "installed: YES"; else m "zainstalowany: NIE (lub niepelny)" "installed: NO (or incomplete)"; fi
     [ -f "$HOME_DIR/disabled" ] && m "WYLACZONY przez bezpiecznik startu ('Wlacz ponownie' w GEM)" "DISABLED by the start-up fuse ('Re-enable' in GEM)"
-    [ -f "$HOME_DIR/fail1" ] && m "bezpiecznik: jeden nieudany start" "start-up fuse: one failed start"
+    if [ -f "$HOME_DIR/fail2" ]; then m "bezpiecznik: dwa nieudane starty z rzedu (po trzecim wylaczy)" "start-up fuse: two failed starts in a row (switches off after the third)"
+    elif [ -f "$HOME_DIR/fail1" ]; then m "bezpiecznik: jeden nieudany start" "start-up fuse: one failed start"; fi
     if [ -f "$HOME_DIR/menu.off" ]; then m "menu na liczniku: WYLACZONE" "cluster menu: OFF"; else m "menu na liczniku: wlaczone" "cluster menu: on"; fi
     if [ -f "$HOME_DIR/autostart.off" ]; then m "autostart menu po przejsciu na NAV: wylaczony" "menu autostart on the NAV tab: off"; else m "autostart menu po przejsciu na NAV: WLACZONY" "menu autostart on the NAV tab: ON"; fi
     if [ -f "$HOME_DIR/vu.off" ]; then m "VU-meter na ekranie Media: wylaczony" "VU meter on the Media screen: off"; else m "VU-meter na ekranie Media: WLACZONY" "VU meter on the Media screen: ON"; fi
@@ -510,7 +511,7 @@ case "$1" in
         n=0
         while [ ! -f "$HOME_DIR/esp/result.txt" ] && [ $n -lt 60 ]; do sleep 1; n=$((n + 1)); done
         if [ -f "$HOME_DIR/esp/result.txt" ]; then cat "$HOME_DIR/esp/result.txt"; else m "Trwa jeszcze - sprawdz wynik w 'Status' za chwile." "Still running - check the result in 'Status' in a moment."; fi ;;
-    arm) rm -f "$HOME_DIR/starting" "$HOME_DIR/fail1" "$HOME_DIR/disabled"; sync; sayl "wlaczone ponownie - zadziala po restarcie MMI" "re-enabled - works after an MMI restart" ;;
+    arm) rm -f "$HOME_DIR/starting" "$HOME_DIR/fail1" "$HOME_DIR/fail2" "$HOME_DIR/disabled"; sync; sayl "wlaczone ponownie - zadziala po restarcie MMI" "re-enabled - works after an MMI restart" ;;
     bt-next) : > /tmp/mibdash.btnext ;;
     bt-prev) : > /tmp/mibdash.btprev ;;
     log) for f in /tmp/mibdash.log /tmp/mibdash_obd.log /tmp/mibdash_script.log /tmp/mibdash_player.log; do echo "== $f"; tail -n 40 "$f" 2>/dev/null; done ;;

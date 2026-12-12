@@ -33,11 +33,15 @@ public final class Probe implements Runnable {
     static final String ENABLE = Root.f("/tmp/mibdash.record");
     static final String BOOT_FLAG = Root.f("/mnt/persist/mibdash/starting");
     static final String FAIL1 = Root.f("/mnt/persist/mibdash/fail1");
+    static final String FAIL2 = Root.f("/mnt/persist/mibdash/fail2");
     /* beta3a: 30 s after the menu thread starts (was 2 minutes). With 2 minutes
      * any two short MMI runs in a row (moving the car, tests) switched MIBDash
      * off although nothing was wrong; every real failure seen so far showed
      * at once, at the start. */
-    static final long CONFIRM_MS = 30L * 1000L;
+    /* 1.0 (12.12): 10 s, and lsd.sh switches off only after 3 failed starts in a
+     * row. With 30 s two short MMI wake-ups (unlocking the car) switched it off. */
+    static final long CONFIRM_MS = 10L * 1000L;
+    static final long VU_START_MS = 30L * 1000L;
     static final long OBD_DELAY_MS = 0L;   // rc11: ESP32 receiver right after launch; boot guard (CONFIRM_MS) unchanged
 
     static final long MAX_RECORD_MS = 10L * 60L * 1000L;
@@ -73,22 +77,23 @@ public final class Probe implements Runnable {
     /* ---------------------------------------------------------------- start */
 
     public static void bootReached() {
-        status("green menu bundle started; boot confirmed after 30 s up");
+        status("green menu bundle started; boot confirmed after 10 s up");
     }
 
     /* Boot guard (P3g): lsd.sh leaves mibdash/starting at every start with the
-     * probe; a start that never gets here (30 s up) counts as failed,
-     * and two failed starts in a row make lsd.sh start the HMI without it. */
+     * probe; a start that never gets here (10 s up) counts as failed,
+     * and three failed starts in a row make lsd.sh start the HMI without it. */
     private static void confirmBoot() {
         try {
             boolean a = new File(BOOT_FLAG).delete();
             boolean b = new File(FAIL1).delete();
-            StringBuffer m = new StringBuffer("boot confirmed after 30 s");
+            b = new File(FAIL2).delete() || b;
+            StringBuffer m = new StringBuffer("boot confirmed after 10 s");
             if (!a) {
                 m.append(" (starting flag was not there)");
             }
             if (b) {
-                m.append(", earlier failed start cleared");
+                m.append(", earlier failed starts cleared");
             }
             status(m.toString());
         } catch (Throwable t) {
@@ -149,6 +154,7 @@ public final class Probe implements Runnable {
         long lastTick = 0;
         long started = System.currentTimeMillis();
         boolean confirmed = false;
+        boolean vuStarted = false;
         while (!stopped) {
             synchronized (Menu.M) {
                 try {
@@ -191,6 +197,11 @@ public final class Probe implements Runnable {
             if (!confirmed && (now - started >= CONFIRM_MS || now < started)) {
                 confirmed = true;
                 confirmBoot();
+            }
+            // VU thread keeps its old start time (30 s up): only the boot
+            // confirmation moved to 10 s in 1.0 (12.12).
+            if (!vuStarted && (now - started >= VU_START_MS || now < started)) {
+                vuStarted = true;
                 // beta4a: VU spectrum thread (idle unless switched on in GEM)
                 try {
                     Vu.start();
