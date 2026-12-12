@@ -40,7 +40,7 @@ MIBDash 1.0 dodaje do Audi A6 C7 z fabrycznym MMI własne menu na zakładce NAV 
 
 ### Zastrzeżenia
 
-- MIBDash zmienia oprogramowanie MMI (dodaje własny program uruchamiany razem z systemem). Instalujesz go na własną odpowiedzialność. Wbudowany bezpiecznik startu wyłącza MIBDash, jeśli MMI dwa razy nie uruchomi się poprawnie.
+- MIBDash zmienia oprogramowanie MMI (dodaje własny program uruchamiany razem z systemem). Instalujesz go na własną odpowiedzialność. Wbudowany bezpiecznik startu wyłącza MIBDash, jeśli MMI trzy razy z rzędu nie uruchomi się poprawnie.
 - Kasowanie błędów usuwa kody z pamięci sterowników, także te, które mogą być ważne dla serwisu. Usterka, która nadal występuje, wróci.
 - Moduł MIBDash OBD tylko odczytuje dane z auta i niczego w nim nie zmienia. Jedyny wyjątek to kasowanie błędów, gdy wywołasz opcję kasowania.
 
@@ -162,7 +162,7 @@ MIBDash 1.0 adds its own menu to the NAV tab of the instrument cluster in an Aud
 
 ### Disclaimer
 
-- MIBDash changes the MMI software (it adds its own program started with the system). You install it at your own risk. A built-in start-up fuse disables MIBDash if the MMI fails to start properly twice.
+- MIBDash changes the MMI software (it adds its own program started with the system). You install it at your own risk. A built-in start-up fuse disables MIBDash if the MMI fails to start properly three times in a row.
 - Clearing faults removes codes from the control units' memory, including ones a workshop may need. A fault that is still present comes back.
 - The MIBDash OBD module only reads data from the car and changes nothing in it. The only exception is clearing faults when you use that option.
 
