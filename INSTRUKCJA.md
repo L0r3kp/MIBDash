@@ -53,11 +53,33 @@ Instalacja zajmuje ok. 10 minut: karta SD w MMI, jedno uruchomienie z menu serwi
 1. Rozpakuj paczkę na kartę SD albo pendrive sformatowane jako FAT32. Bezpośrednio na karcie (pendrivie) mają się znajdować plik `metainfo2.txt` i folder `MIBDash`.
 2. Włącz zapłon (najlepiej silnik pracuje albo podłączony prostownik).
 3. Włóż kartę do gniazda SD1 (pendrive do gniazda USB).
-4. Otwórz czerwone menu (REM): przytrzymaj razem lewy górny przycisk przy pokrętle i BACK przez kilka sekund.
-5. Wybierz Aktualizacja oprogramowania → Update (prawy dolny róg) → karta SD 1 (albo USB) → MIBDash. Poczekaj do końca; na liście modułów przy MIBDash ma być „OK”. Przewiń listę na sam dół – tam jest przycisk „Kontynuuj”.
-6. MMI uruchomi się ponownie. Przy sprawdzaniu wersji wybierz Przerwij.
-7. Gdy MMI w pełni się uruchomi, zrób reset MMI: przytrzymaj razem MENU, środkowe pokrętło i prawy górny przycisk przy pokrętle, aż ekran zgaśnie. Dopiero po tym MIBDash zaczyna działać.
-8. Wynik instalacji jest w pliku `MIBDash/install_result.txt` na karcie (ostatnia linia: GOTOWE). Kopia zmienionych plików MMI: folder `MIBDash_backup/<numer>`.
+4. Otwórz czerwone menu (REM): przytrzymaj razem lewy górny przycisk przy pokrętle i BACK przez kilka sekund. W zakładce Engineering → Aktualna wersja sprawdź „Wersja ciągu”: musi być MHI2\_ER\_AU57x\_K3663\_1. Potem wybierz „Aktualizacja” (prawy dolny róg).
+
+    <img src="docs/img/instalacja/01_wersja_mmi.jpg" width="380" alt="01_wersja_mmi">
+
+5. Wybierz źródło: SD 1 (pendrive: USB), potem „Standard”.
+
+    <img src="docs/img/instalacja/02_wybor_zrodla.jpg" width="380" alt="02_wybor_zrodla"> <img src="docs/img/instalacja/03_standard.jpg" width="380" alt="03_standard">
+
+6. Przewiń listę na sam dół, wybierz „Rozpocznij aktualizację”, potem „Start”.
+
+    <img src="docs/img/instalacja/04_rozpocznij.jpg" width="380" alt="04_rozpocznij"> <img src="docs/img/instalacja/05_start.jpg" width="380" alt="05_start">
+
+7. Poczekaj do końca. MIBDash dochodzi do 100%, MMI uruchamia się ponownie i kończy instalację („Final Script”). Nie wyłączaj zapłonu.
+
+    <img src="docs/img/instalacja/06_postep.jpg" width="380" alt="06_postep"> <img src="docs/img/instalacja/07_restart.jpg" width="380" alt="07_restart">
+    <img src="docs/img/instalacja/08_final_script.jpg" width="380" alt="08_final_script">
+
+8. W podsumowaniu przy MIBDash ma być „OK”. Przewiń listę na sam dół i wybierz „Kontynuuj”.
+
+    <img src="docs/img/instalacja/09_podsumowanie_ok.jpg" width="380" alt="09_podsumowanie_ok"> <img src="docs/img/instalacja/10_kontynuuj.jpg" width="380" alt="10_kontynuuj">
+
+9. Przy „Rozpocznij porównanie wersji” wybierz „Przerwij porównanie wersji”. MMI uruchomi się ponownie.
+
+    <img src="docs/img/instalacja/11_przerwij.jpg" width="380" alt="11_przerwij"> <img src="docs/img/instalacja/12_restart_koniec.jpg" width="380" alt="12_restart_koniec">
+
+10. Gdy MMI w pełni się uruchomi, zrób reset MMI: przytrzymaj razem MENU, środkowe pokrętło i prawy górny przycisk przy pokrętle, aż ekran zgaśnie. Dopiero po tym MIBDash zaczyna działać.
+11. Wynik instalacji jest w pliku `MIBDash/install_result.txt` na karcie (ostatnia linia: GOTOWE). Kopia zmienionych plików MMI: folder `MIBDash_backup/<numer>`.
 
 Ponowna instalacja i aktualizacja to ta sama procedura. Ustawienia i rekordy zostają.
 
@@ -171,11 +193,33 @@ MIBDash 1.0 adds its own menu to the NAV tab of the instrument cluster in an Aud
 ### 1. Installing on the MMI
 
 1. Unpack the MIBDash package onto an empty SD card or USB stick formatted as FAT32 and insert it into slot SD1 (a stick into a USB port). The metainfo2.txt file and the MIBDash folder must be directly on the card (stick).
-2. With the engine running (or the MMI on and a charger connected), open the red menu: hold the **upper-left button** next to the knob and **BACK** together for a few seconds.
-3. Choose **Aktualiz. oprogram. (Software update) → Update → SD1 → MIBDash** (with a stick: USB instead of SD1) and start the update. Wait until it finishes: MIBDash must show "OK" in the module list. Scroll to the very bottom of the list – the Continue button is there.
-4. When the installer finishes, choose **Cancel / Przerwij** (do not let it look for further updates).
-5. Restart the MMI: hold **MENU + knob + upper-right button** together until the screen goes dark.
-6. After the restart check `install_result.txt` on the SD card. The installer also saves a copy of the original files in the `MIBDash_backup` folder – keep it.
+2. With the engine running (or the MMI on and a charger connected), open the red menu: hold the **upper-left button** next to the knob and **BACK** together for a few seconds. In the Engineering tab → Current version check the train version: it must be MHI2\_ER\_AU57x\_K3663\_1. Then choose **Update** (bottom right). The photos below show a Polish MMI; the menu items are in the same places in every language.
+
+    <img src="docs/img/instalacja/01_wersja_mmi.jpg" width="380" alt="01_wersja_mmi">
+
+3. Choose the source **SD 1** (with a stick: **USB**), then **Standard**.
+
+    <img src="docs/img/instalacja/02_wybor_zrodla.jpg" width="380" alt="02_wybor_zrodla"> <img src="docs/img/instalacja/03_standard.jpg" width="380" alt="03_standard">
+
+4. Scroll to the bottom of the list, choose **Start update** (Rozpocznij aktualizację), then **Start**.
+
+    <img src="docs/img/instalacja/04_rozpocznij.jpg" width="380" alt="04_rozpocznij"> <img src="docs/img/instalacja/05_start.jpg" width="380" alt="05_start">
+
+5. Wait until it finishes. MIBDash reaches 100%, the MMI restarts once and finishes the installation ("Final Script"). Keep the ignition on.
+
+    <img src="docs/img/instalacja/06_postep.jpg" width="380" alt="06_postep"> <img src="docs/img/instalacja/07_restart.jpg" width="380" alt="07_restart">
+    <img src="docs/img/instalacja/08_final_script.jpg" width="380" alt="08_final_script">
+
+6. In the device summary MIBDash must show **OK**. Scroll to the very bottom and choose **Continue** (Kontynuuj).
+
+    <img src="docs/img/instalacja/09_podsumowanie_ok.jpg" width="380" alt="09_podsumowanie_ok"> <img src="docs/img/instalacja/10_kontynuuj.jpg" width="380" alt="10_kontynuuj">
+
+7. At **Start version comparison** choose **Cancel version comparison** (Przerwij porównanie wersji). The MMI restarts.
+
+    <img src="docs/img/instalacja/11_przerwij.jpg" width="380" alt="11_przerwij"> <img src="docs/img/instalacja/12_restart_koniec.jpg" width="380" alt="12_restart_koniec">
+
+8. Restart the MMI: hold **MENU + knob + upper-right button** together until the screen goes dark.
+9. After the restart check `install_result.txt` on the SD card. The installer also saves a copy of the original files in the `MIBDash_backup` folder – keep it.
 
 On any MMI version other than K3663\_1 the installer stops and changes nothing.
 
