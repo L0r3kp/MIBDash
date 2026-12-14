@@ -37,6 +37,11 @@ MIBDash 1.0 dodaje do Audi A6 C7 z fabrycznym MMI własne menu na zakładce NAV 
 - **2.0 TDI:** zapełnienie DPF jest szacowane z ilości sadzy; dokładne staje się po pierwszym wypalaniu z podłączonym modułem. Średni dystans między wypalaniami liczy moduł; pierwsza wartość pojawia się po drugim wypalaniu.
 - **Temperatura oleju skrzyni:** sprawdzona na skrzyniach S tronic 0B5 (DL501) i tiptronic ZF 8HP. Na innych skrzyniach (np. S tronic DL382) może pokazywać „--”. Numer części skrzyni jest w logu modułu – prześlij logi autorowi, a obsługa zostanie dodana.
 - **Benzyna i skrzynie inne niż testowane:** nie sprawdzone na testowanych pojazdach.
+- **Błąd 1555 / B201A w 5F (Informacja elektr.) po instalacji:** „Check Software Version Management” pojawia się po instalacji przez menu aktualizacji MMI. MMI i MIBDash działają normalnie, błąd można usunąć diagnostyką (VCDS albo OBDeleven; sprawdzone w VCDS):
+    1. 5F → Adaptacja → kanał „Confirmation of installation change” (Potwierdzenie zmiany instalacji) – odczytaj i zapisz sobie obecną wartość.
+    2. Wpisz tę wartość na stronie [mib-helper.com/im-so-xory](https://mib-helper.com/im-so-xory/) – strona wyliczy nową wartość.
+    3. Zapisz nową wartość w tym samym kanale.
+    4. Skasuj błędy w 5F.
 
 ### Zastrzeżenia
 
@@ -188,6 +193,11 @@ MIBDash 1.0 adds its own menu to the NAV tab of the instrument cluster in an Aud
 - **2.0 TDI:** DPF load is estimated from the soot mass and becomes accurate after the first regeneration with the module connected. The average distance between regenerations is calculated by the module; the first value appears after the second regeneration.
 - **Gearbox oil temperature:** checked on the S tronic 0B5 (DL501) and ZF 8HP tiptronic gearboxes. Other gearboxes (e.g. S tronic DL382) may show "--". The gearbox part number is in the module log – send the logs to the author and support will be added.
 - **Petrol engines and gearboxes other than tested:** not checked on the tested vehicles yet.
+- **Fault 1555 / B201A in 5F (Information Electronics) after installing:** "Check Software Version Management" appears after installing through the MMI update menu. The MMI and MIBDash work normally; the fault can be removed with a diagnostic tool (VCDS or OBDeleven; tested with VCDS):
+    1. 5F → Adaptation → channel "Confirmation of installation change" – read the current value and write it down.
+    2. Enter that value at [mib-helper.com/im-so-xory](https://mib-helper.com/im-so-xory/) – the page calculates the new value.
+    3. Save the new value in the same channel.
+    4. Clear the fault codes in 5F.
 
 ### Disclaimer
 
