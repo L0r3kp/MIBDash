@@ -28,6 +28,10 @@ script
     value   sys 1 0x0100 "/mnt/persist/mibdash/gem/savelogs.sh"
     label   "4. Zapisz logi na karte SD"
 
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/hotspot.sh"
+    label   "5. Siec Wi-Fi MMI do MIBDash OBD (nazwa i haslo)"
+
 ###########################################################################################
 screen MIBDash_auto MIBDash
 
@@ -105,6 +109,42 @@ script
 script
     value   sys 1 0x0100 "/mnt/persist/mibdash/gem/streetname_on.sh"
     label   "10. Nazwa ulicy na liczniku przy menu: POKAZ"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/open_click.sh"
+    label   "11. Otwieranie menu na mapie: KLIKNIECIE rolka (domyslnie)"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/open_hold.sh"
+    label   "12. Otwieranie menu na mapie: PRZYTRZYMANIE rolki ponad 1 s"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/frame_auto.sh"
+    label   "13. Ramka nazwy ulicy: AUTOMATYCZNIE wg licznika (domyslnie)"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/frame_a.sh"
+    label   "14. Ramka nazwy ulicy: A - szerokie spacje"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/frame_f.sh"
+    label   "15. Ramka nazwy ulicy: F - jedna spacja"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/music_keys_on.sh"
+    label   "16. Muzyka: NAV poprzedni, mowa nastepny (przy MIBDash) - WLACZ (domyslnie)"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/music_keys_off.sh"
+    label   "17. Muzyka: NAV / mowa - WYLACZ (przyciski fabrycznie)"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/dpftone_on.sh"
+    label   "18. Dzwiek startu wypalania DPF - WLACZ (domyslnie)"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/dpftone_off.sh"
+    label   "19. Dzwiek startu wypalania DPF - WYLACZ"
 
 ###########################################################################################
 screen MIBDash_odinstaluj MIBDash

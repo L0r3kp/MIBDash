@@ -70,6 +70,9 @@ final class Bt implements Runnable {
     /* One roller step waiting for the decision (HMI thread -> Bt thread). */
     private static final Object R = new Object();
     private static Object stepEvent;
+    /* 1.0.1-beta3b: a track change asked by a steering wheel button (Menu),
+     * KEY_NEXT / KEY_PREV, 0 none; done on the worker thread. */
+    private static int wantKey;
     private static int stepDir;
     private static int stepScreen;
     private static Thread worker;
@@ -280,6 +283,19 @@ final class Bt implements Runnable {
         return false;
     }
 
+    /* 1.0.1-beta3b, HMI event thread: next (true) / previous track, posted
+     * by the worker. False: no HMI access (the button then did nothing). */
+    static boolean track(boolean next) {
+        if (!ready) {
+            return false;
+        }
+        synchronized (R) {
+            wantKey = next ? KEY_NEXT : KEY_PREV;
+            R.notifyAll();
+        }
+        return true;
+    }
+
     /* HMI event thread: a roller step the menu did not keep (it goes on to
      * the HMI as always). On the cluster's Media tab the worker checks a
      * moment later whether the HMI used it, and if not, changes the track. */
@@ -306,20 +322,36 @@ final class Bt implements Runnable {
     public void run() {
         while (true) {
             Object ev;
-            int dir;
-            int sc;
+            int dir = 0;
+            int sc = 0;
             synchronized (R) {
-                while (stepEvent == null) {
+                while (stepEvent == null && wantKey == 0) {
                     try {
                         R.wait();
                     } catch (InterruptedException e) {
                         return;
                     }
                 }
-                ev = stepEvent;
-                dir = stepDir;
-                sc = stepScreen;
-                stepEvent = null;
+                if (wantKey != 0) {
+                    int k = wantKey;
+                    wantKey = 0;
+                    R.notifyAll();
+                    ev = null;
+                    dir = k;
+                    sc = 0;
+                } else {
+                    ev = stepEvent;
+                }
+                if (ev != null) {
+                    dir = stepDir;
+                    sc = stepScreen;
+                    stepEvent = null;
+                }
+            }
+            if (ev == null) {
+                inject(dir);   // beta3b: NAV / voice button with MIBDash open
+                lastInject = System.currentTimeMillis();
+                continue;
             }
             try {
                 long t0 = System.currentTimeMillis();

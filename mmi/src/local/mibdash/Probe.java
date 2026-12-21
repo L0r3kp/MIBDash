@@ -101,7 +101,55 @@ public final class Probe implements Runnable {
         }
     }
 
+    /* 1.0.1: a start that did not reach the 10 s confirmation is a crash only
+     * if the MMI came back quickly. lsd.sh counts every unconfirmed start (17.12,
+     * a user: three short MMI runs - car unlocked and locked again - switched
+     * MIBDash off). Here, at launch (the HMI came up, so lsd is fine), the time
+     * since the previous launch decides: more than 3 minutes = the MMI was simply
+     * off, so fail1/fail2 written by lsd.sh this time are taken back. A real
+     * crash loop restarts within a minute or two and is still stopped after
+     * 3 starts. A clock that went backwards takes nothing back. */
+    static final String LAST_LAUNCH = Root.f("/mnt/persist/mibdash/last_launch");
+    static final long SHORT_RUN_GAP_MS = 3L * 60L * 1000L;
+
+    private static void forgiveShortRuns() {
+        try {
+            long now = System.currentTimeMillis();
+            String prev = Trip.readFile(LAST_LAUNCH);
+            long before = -1L;
+            if (prev != null) {
+                try {
+                    before = Long.parseLong(prev.trim());
+                } catch (Throwable t) {
+                    before = -1L;
+                }
+            }
+            File f1 = new File(FAIL1);
+            File f2 = new File(FAIL2);
+            if ((f1.exists() || f2.exists()) && before > 0L && now - before > SHORT_RUN_GAP_MS) {
+                f1.delete();
+                f2.delete();
+                StringBuffer m = new StringBuffer("short MMI run before this start not counted (previous start ");
+                m.append((now - before) / 60000L).append(" min ago)");
+                status(m.toString());
+            }
+            FileOutputStream o = null;
+            try {
+                o = new FileOutputStream(LAST_LAUNCH);
+                o.write(Long.toString(now).getBytes());
+                o.write('\n');
+            } finally {
+                if (o != null) {
+                    o.close();
+                }
+            }
+        } catch (Throwable t) {
+            status("short run check error", t);
+        }
+    }
+
     public static void launch(IFrameworkAccess framework) {
+        forgiveShortRuns();
         synchronized (LOCK) {
             if (instance != null) {
                 status("launch: already running");

@@ -28,6 +28,10 @@ script
     value   sys 1 0x0100 "/mnt/persist/mibdash/gem/savelogs.sh"
     label   "4. Save logs to the SD card"
 
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/hotspot.sh"
+    label   "5. MMI Wi-Fi network for MIBDash OBD (name and password)"
+
 ###########################################################################################
 screen MIBDash_car MIBDash
 
@@ -105,6 +109,42 @@ script
 script
     value   sys 1 0x0100 "/mnt/persist/mibdash/gem/streetname_on.sh"
     label   "10. Street name in the cluster with the menu: SHOW"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/open_click.sh"
+    label   "11. Open the menu on the map: roller CLICK (default)"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/open_hold.sh"
+    label   "12. Open the menu on the map: HOLD the roller for over 1 s"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/frame_auto.sh"
+    label   "13. Street name box: AUTOMATIC by the cluster (default)"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/frame_a.sh"
+    label   "14. Street name box: A - em spaces"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/frame_f.sh"
+    label   "15. Street name box: F - one space"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/music_keys_on.sh"
+    label   "16. Music: NAV previous, voice next (with MIBDash) - ON (default)"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/music_keys_off.sh"
+    label   "17. Music: NAV / voice - OFF (stock functions)"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/dpftone_on.sh"
+    label   "18. DPF regeneration start sound - ON (default)"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/dpftone_off.sh"
+    label   "19. DPF regeneration start sound - OFF"
 
 ###########################################################################################
 screen MIBDash_uninstall MIBDash

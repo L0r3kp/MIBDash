@@ -138,8 +138,39 @@ final class Menu {
      * source 4, ids 10401 / 10402). In our menu: back one level; on the map
      * it goes to the stock HMI as always (navigation options). */
     static final int BACK_CODE = 19;
+    /* 1.0.1-beta3b: with MIBDash shown on the NAV tab the left steering wheel
+     * buttons NAV (previous track) and voice (next track) change the music;
+     * the stock function then waits until the menu is closed. GEM 16 / 17
+     * (file mibdash/music_keys.off). Key codes from the HMI's KeyEvent:
+     * KEY_NAV 5, KEY_INFO 49 (the "i NAV" button), KEY_PTT 18 (voice; 23 long,
+     * 28 double press while held). Other codes can be set in
+     * mibdash/music_keys.txt ("prev=5,49" / "next=18"), until the car log shows
+     * them ("other key ... code=" lines). */
+    static final String MUSIC_OFF = Root.f("/mnt/persist/mibdash/music_keys.off");
+    static final String MUSIC_CODES = Root.f("/mnt/persist/mibdash/music_keys.txt");
+    static final int[] PTT_FOLLOW = {23, 28};
+    private static int[] musicPrev = {5, 49};
+    private static int[] musicNext = {18};
+    private static long musicCheckedAt;
+    private static boolean musicOff;
+    private static int musicKept = -1;   // code of the button whose press we kept
 
     static final long HOLD_MS = 700L;
+    /* 1.0.1: GEM option "open the menu on the map with a hold": the file
+     * mibdash/open_hold, looked at at most every 3 s. */
+    static final String OPEN_HOLD = Root.f("/mnt/persist/mibdash/open_hold");
+    static final long OPEN_HOLD_MS = 1000L;
+    private static volatile boolean openHold;
+    private static long openHoldCheckedAt;
+
+    private static boolean openOnHold() {
+        long now = System.currentTimeMillis();
+        if (now - openHoldCheckedAt >= 3000L || now < openHoldCheckedAt) {
+            openHoldCheckedAt = now;
+            openHold = new File(OPEN_HOLD).exists();
+        }
+        return openHold;
+    }
     /* P6a: where the menu was left, kept over MMI restarts. */
     static final String LAST = Root.f("/mnt/persist/mibdash/last.txt");
     static final String[] LAST_KEYS = {"view", "main", "car", "games", "set"};
@@ -151,6 +182,7 @@ final class Menu {
     static final int ERR = Screen.ERR;
     static final int PERF = Screen.PERF;
     static final int WARN = Screen.WARN;
+    static final int BALL = Screen.BALL;   // beta4: Arkanoid / Pong
     /* P6 DPF warning: shown after this long standing still during a regeneration. */
     static final long WARN_STOP_MS = 3000L;
     /* Pause between slide pictures. */
@@ -170,6 +202,10 @@ final class Menu {
     private static int view = MAIN;
     private static int mainIdx;
     private static int carSub;
+    private static boolean dpfWarnShown;   // guarded by M
+    /* beta3: the statistics reset question is open; 0 No, 1 Yes selected. */
+    private static boolean statsAsk;
+    private static int statsSel;
     private static int gamesSel;
     private static int tetrisSel;
     private static int listLevel;
@@ -195,6 +231,30 @@ final class Menu {
     private static int warnState;
     private static long stoppedSince;
     private static long regenSeenAt;
+    /* 1.0.1: "waiting for the module" window: since when the menu waits for
+     * the first packet in this MMI run, and whether a click hid it. */
+    private static long regenStartUntil;
+    private static boolean regenStartDismissed;
+    private static boolean regenStartShown;
+    static final long REGEN_START_MS = 6000L;
+    /* beta4f: the message and the sound only after 30 s of an ACTIVE
+     * regeneration counted within one regeneration (pauses allowed - the ECU
+     * drops the bit for 10-40 s now and then). Author's logs 21.12 (CRTD):
+     * passive flag runs of 2-26 s at 260-350 degC while the km since the last
+     * regeneration kept growing - not regenerations; the module counts one
+     * only after 60 s. a tester 7.12 (CRTF): the same flipping. */
+    static final long REGEN_CONFIRM_MS = 30000L;
+    private static long regenActiveMs;
+    private static long regenLastActive;
+    private static boolean regenAnnounced;
+    private static long waitSince;
+    private static boolean waitDismissed;
+    private static boolean waitShown;
+    private static boolean lostShown;
+    private static boolean lostDismissed;
+    static final long LOST_MS = 5000L;           // beta4a: 5 s (was 20 s; author 19.12: show it right after the data stops). Packets come 5 times a second
+    static final long WAIT_ENGINE_MS = 20000L;    // then: start the engine
+    static final long WAIT_GONE_MS = 120000L;     // then: check / replug the module
     private static long finishedUntil;
     /* P6a: last place written to LAST (probe thread) and whether it was read. */
     private static String lastSaved = "";
@@ -220,6 +280,115 @@ final class Menu {
     private Menu() {
     }
 
+    private static boolean has(int[] a, int v) {
+        for (int i = 0; i < a.length; i++) {
+            if (a[i] == v) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /* "5,49" -> {5, 49}; null when nothing valid. */
+    private static int[] codes(String s) {
+        int[] tmp = new int[8];
+        int n = 0;
+        int v = -1;
+        for (int i = 0; i <= s.length(); i++) {
+            char c = i < s.length() ? s.charAt(i) : ',';
+            if (c >= '0' && c <= '9') {
+                v = (v < 0 ? 0 : v * 10) + (c - '0');
+            } else {
+                if (v > 0 && v != ROLLER_CODE && v != BACK_CODE && n < tmp.length) {
+                    tmp[n++] = v;
+                }
+                v = -1;
+                if (c != ',' && c != ' ') {
+                    break;
+                }
+            }
+        }
+        if (n == 0) {
+            return null;
+        }
+        int[] r = new int[n];
+        System.arraycopy(tmp, 0, r, 0, n);
+        return r;
+    }
+
+    /* HMI event thread: settings at most every 5 s. */
+    private static void musicSettings(long now) {
+        if (musicCheckedAt != 0 && now >= musicCheckedAt && now - musicCheckedAt < 5000L) {
+            return;
+        }
+        musicCheckedAt = now;
+        musicOff = new File(MUSIC_OFF).exists();
+        String t = Trip.readFile(MUSIC_CODES);
+        int[] p = {5, 49};
+        int[] n = {18};
+        if (t != null) {
+            int i = t.indexOf("prev=");
+            if (i >= 0) {
+                int[] c = codes(t.substring(i + 5));
+                if (c != null) {
+                    p = c;
+                }
+            }
+            i = t.indexOf("next=");
+            if (i >= 0) {
+                int[] c = codes(t.substring(i + 5));
+                if (c != null) {
+                    n = c;
+                }
+            }
+        }
+        musicPrev = p;
+        musicNext = n;
+    }
+
+    /* 1.0.1-beta3b, HMI event thread: a steering wheel key other than the
+     * roller and the list button. 1 keep it from the HMI, 0 let it go, -1 not
+     * a music key (the caller logs it). Press and release always stay a
+     * pair: a release goes where its press went. */
+    private static int musicKey(int code, int id) {
+        long now = System.currentTimeMillis();
+        String what = null;
+        int r;
+        synchronized (M) {
+            musicSettings(now);
+            boolean prev = has(musicPrev, code);
+            boolean next = has(musicNext, code);
+            if (!prev && !next) {
+                if (musicKept >= 0 && has(musicNext, musicKept) && has(PTT_FOLLOW, code)) {
+                    return 1;   // long / double press of the kept voice button
+                }
+                return -1;
+            }
+            if (id == ID_PRESS) {
+                boolean on = !musicOff && want && enabled() && Bt.clusterOnNav();
+                musicKept = on ? code : -1;
+                r = on ? 1 : 0;
+            } else if (id == ID_RELEASE) {
+                if (musicKept == code) {
+                    musicKept = -1;
+                    r = 1;
+                    what = prev ? "previous" : "next";
+                } else {
+                    r = 0;
+                }
+            } else {
+                r = musicKept == code ? 1 : 0;
+            }
+        }
+        if (what != null) {
+            boolean ok = Bt.track(what.equals("next"));
+            StringBuffer b = new StringBuffer("music key ");
+            b.append(code).append(": ").append(what).append(" track").append(ok ? "" : " - no HMI access");
+            log(b.toString());
+        }
+        return r;
+    }
+
     /* From the HMI event filter, for every event. True: keep it from the HMI. */
     static boolean filter(Object payload) {
         if (!(payload instanceof KeyEvent)) {
@@ -230,6 +399,11 @@ final class Menu {
         if (k.getKeyCode() == BACK_CODE && k.getKeySource() == ROLLER_SOURCE
             && (id == ID_PRESS || id == ID_RELEASE)) {
             return backKey(id);
+        }
+        if (k.getKeySource() == ROLLER_SOURCE && k.getKeyCode() != ROLLER_CODE && k.getKeyCode() != BACK_CODE) {
+            if (musicKey(k.getKeyCode(), id) == 1) {
+                return true;   // otherwise noted below and passed on, as before
+            }
         }
         if (k.getKeyCode() != ROLLER_CODE || k.getKeySource() != ROLLER_SOURCE) {
             // P5a: other keys only noted, never kept from the HMI. beta2: only
@@ -283,7 +457,10 @@ final class Menu {
                     pressKept = false;
                     pressAt = 0;
                     warnDismissed = true;
-                    what = "DPF warning hidden";
+                    waitDismissed = waitShown;
+                    regenStartDismissed = regenStartShown;
+                    lostDismissed = lostShown;
+                    what = waitShown ? "waiting window hidden" : "DPF warning hidden";
                 } else {
                     keep = true;
                 }
@@ -309,6 +486,10 @@ final class Menu {
                         } else {
                             what = click();
                         }
+                    } else if (dur > 0 && openOnHold() && dur < OPEN_HOLD_MS) {
+                        // 1.0.1 (GEM option): only a hold over 1 s opens the menu,
+                        // a click stays with the map
+                        what = "click on the map: left to the map (menu opens on hold)";
                     } else if (dur > 0) {
                         // beta5: a click on the NAV map opens the menu (the stock
                         // HMI does nothing with it there); holding still works too
@@ -364,7 +545,10 @@ final class Menu {
                 if (backKept && warnShown) {
                     backKept = false;
                     warnDismissed = true;
-                    what = "DPF warning hidden";
+                    waitDismissed = waitShown;
+                    regenStartDismissed = regenStartShown;
+                    lostDismissed = lostShown;
+                    what = waitShown ? "waiting window hidden" : "DPF warning hidden";
                 } else if (backKept) {
                     backKept = false;
                     lastActivity = now;
@@ -389,6 +573,10 @@ final class Menu {
             want = false;
             Game.stop();
             return "back: map";
+        }
+        if (view == ENGINE && statsAsk) {
+            statsAsk = false;
+            return "back: statistics reset cancelled";
         }
         if (view == ENGINE || view == GAMES) {
             view = MAIN;
@@ -415,8 +603,17 @@ final class Menu {
             view = GAMES;
             return "back: games list";
         }
+        if (view == BALL) {
+            if (Ball.running()) {
+                Ball.pause();
+                return "back: game paused";
+            }
+            Ball.stop();
+            view = GAMES;
+            return "back: games list";
+        }
         if (view == SET) {
-            if (listLevel == 1) {
+            if (listLevel >= 1) {
                 listLevel = 0;
                 listSel = listSub;
                 return "back: settings list";
@@ -459,6 +656,7 @@ final class Menu {
             if (mainIdx == Screen.M_CAR) {
                 view = ENGINE;
                 carSub = 0;
+                statsAsk = false;
             } else if (mainIdx == Screen.M_PERF) {
                 view = PERF;
                 perfLevel = Screen.P_MENU;
@@ -478,6 +676,19 @@ final class Menu {
             }
             return "click: open";
         }
+        if (view == ENGINE && statsAsk) {
+            statsAsk = false;
+            if (statsSel == 1) {
+                Trip.reset();
+                return "click: statistics reset";
+            }
+            return "click: statistics reset cancelled";
+        }
+        if (view == ENGINE && carSub == Screen.CAR_STATS) {
+            statsAsk = true;   // beta3: the button under the statistics
+            statsSel = 0;
+            return "click: reset the statistics?";
+        }
         if (view == ENGINE) {
             view = MAIN;
             return "click: back to the main screen";
@@ -494,8 +705,40 @@ final class Menu {
                 tetrisSel = 0;
                 return "click: Tetris";
             }
+            if (gamesSel == 1 || gamesSel == 2) {
+                view = BALL;
+                Ball.select(gamesSel == 1 ? Ball.ARKANOID : Ball.PONG);
+                tetrisSel = 0;
+                return gamesSel == 1 ? "click: Arkanoid" : "click: Pong";
+            }
             view = MAIN;
             return "click: back to the main screen";
+        }
+        if (view == BALL) {
+            if (Ball.running()) {
+                Ball.click();
+                return "click: launch";
+            }
+            if (Ball.paused()) {
+                if (driving()) {
+                    return "click: still driving, game stays paused";
+                }
+                Ball.resume();
+                return "click: game resumed";
+            }
+            if (tetrisSel == 0) {
+                if (driving()) {
+                    return "click: no game while driving";
+                }
+                Ball.start();
+                return "click: game start";
+            }
+            if (tetrisSel == 1) {   // beta4: ball style, cycles wheel - turbo - glow
+                Settings.set(Settings.BALLSTYLE, (Settings.get(Settings.BALLSTYLE) + 1) % Settings.COUNT[Settings.BALLSTYLE]);
+                return "click: ball style";
+            }
+            view = GAMES;
+            return "click: back to the games list";
         }
         if (view == TETRIS) {
             if (Game.running()) {
@@ -520,10 +763,21 @@ final class Menu {
             return "click: back to the games list";
         }
         // settings
+        if (listLevel == 2) {
+            listLevel = 0;
+            listSel = listSub;
+            return "settings: back from About";
+        }
         if (listLevel == 0) {
-            if (listSel >= 3) {
+            if (listSel >= 4) {
                 view = MAIN;
                 return "settings: back to the main screen";
+            }
+            if (listSel == 3) {   // 1.0.1: About
+                listSub = 3;
+                listLevel = 2;
+                listSel = 0;
+                return "settings: About opened";
             }
             listSub = listSel;
             listLevel = 1;
@@ -555,8 +809,11 @@ final class Menu {
                 errLevel = Screen.E_MODULES;
                 errSel = 0;
             }
-        } else if (view == TETRIS) {
+        } else if (view == TETRIS || view == BALL) {
             tetrisSel = 0;
+        } else if (view == SET && listLevel == 2) {
+            listLevel = 0;
+            listSel = 3;
         } else if (view == SET && listLevel == 1) {
             listSel = Settings.get(listSub);
         }
@@ -574,17 +831,17 @@ final class Menu {
         }
         int[] v = {-1, -1, -1, -1, -1};
         Trip.readKeys(text, LAST_KEYS, v);
-        if (v[0] < MAIN || v[0] > PERF) {
+        if (v[0] < MAIN || v[0] > BALL || v[0] == WARN) {
             return;
         }
-        view = v[0] == TETRIS ? GAMES : v[0];
+        view = v[0] == TETRIS || v[0] == BALL ? GAMES : v[0];
         if (v[1] >= 0 && v[1] < Screen.MAINS) {
             mainIdx = v[1];
         }
         if (v[2] >= 0 && v[2] < Screen.CAR_PAGES) {
-            carSub = v[2] == Screen.CAR_DPF && Car.petrol() ? Screen.CAR_ENGINE : v[2];
+            carSub = Screen.carShown(v[2]) ? v[2] : Screen.CAR_ENGINE;
         }
-        if (v[3] >= 0 && v[3] < 2) {
+        if (v[3] >= 0 && v[3] < 4) {
             gamesSel = v[3];
         }
         if (v[4] >= 0 && v[4] < 3) {
@@ -601,7 +858,7 @@ final class Menu {
     private static String lastLine() {
         StringBuffer b = new StringBuffer(48);
         b.append("view=").append(view).append(" main=").append(mainIdx).append(" car=").append(carSub)
-            .append(" games=").append(gamesSel).append(" set=").append(listLevel == 1 ? listSub : listSel);
+            .append(" games=").append(gamesSel).append(" set=").append(listLevel >= 1 ? listSub : listSel);
         return b.toString();
     }
 
@@ -756,15 +1013,27 @@ final class Menu {
             mainIdx = (mainIdx + d + Screen.MAINS) % Screen.MAINS;
             return d < 0 ? "roller up: main screen" : "roller down: main screen";
         }
+        if (view == ENGINE && statsAsk) {
+            statsSel = clamp(statsSel + d, 2);
+            return "roller: statistics reset question";
+        }
         if (view == ENGINE) {
-            carSub = (carSub + d + Screen.CAR_PAGES) % Screen.CAR_PAGES;
-            if (carSub == Screen.CAR_DPF && Car.petrol()) {
-                carSub = (carSub + d + Screen.CAR_PAGES) % Screen.CAR_PAGES;   // beta2: no DPF page
+            for (int i = 0; i < Screen.CAR_PAGES; i++) {
+                carSub = (carSub + d + Screen.CAR_PAGES) % Screen.CAR_PAGES;
+                if (Screen.carShown(carSub)) {
+                    break;   // beta2/beta3: pages not shown are skipped (DPF, battery)
+                }
             }
             return d < 0 ? "roller up: vehicle data page" : "roller down: vehicle data page";
         }
         if (view == GAMES) {
-            gamesSel = clamp(gamesSel + d, 2);
+            gamesSel = clamp(gamesSel + d, 4);
+        } else if (view == BALL) {
+            if (Ball.running()) {
+                Ball.move(d);
+            } else {
+                tetrisSel = clamp(tetrisSel + d, 3);
+            }
         } else if (view == TETRIS) {
             if (Game.running()) {
                 Game.move(d);
@@ -772,7 +1041,10 @@ final class Menu {
                 tetrisSel = clamp(tetrisSel + d, 2);
             }
         } else if (view == SET) {
-            listSel = clamp(listSel + d, listLevel == 0 ? 4 : Settings.COUNT[listSub] + 1);
+            if (listLevel == 2) {
+                return null;   // About: nothing to scroll
+            }
+            listSel = clamp(listSel + d, listLevel == 0 ? 5 : Settings.COUNT[listSub] + 1);
         } else if (view == PERF) {
             if (perfLevel == Screen.P_MENU) {
                 perfSel = clamp(perfSel + d, 3);
@@ -806,13 +1078,21 @@ final class Menu {
             return gamesSel;
         }
         if (view == ENGINE) {
-            if (carSub == Screen.CAR_DPF && Car.petrol()) {
+            if (!Screen.carShown(carSub)) {
                 carSub = Screen.CAR_ENGINE;   // switched to petrol while on the DPF page
+                statsAsk = false;
             }
+            if (statsAsk && carSub == Screen.CAR_STATS) {
+                return Screen.STATS_ASK + statsSel;
+            }
+            statsAsk = false;
             return carSub;
         }
         if (view == TETRIS) {
             return tetrisSel;
+        }
+        if (view == BALL) {
+            return Ball.mode() * 16 + tetrisSel;
         }
         if (view == SET) {
             return listLevel * 256 + listSub * 16 + listSel;
@@ -896,6 +1176,8 @@ final class Menu {
         boolean enabledNow = enabled();
         int spd = Obd.get(Obd.SPD);
         int regen = Screen.regenKind() == 2 && !Car.petrol() ? 2 : 0;   // only an active regeneration warns; petrol: no DPF
+        boolean regenTest = Sound.service(now);
+        boolean regenSound = false;
         String warnLog = null;
         synchronized (M) {
             doRead = readWanted;
@@ -914,7 +1196,32 @@ final class Menu {
             // rc4: 90 s, not 10 s - the ECU drops the "in progress" bit for
             // 10-40 s again and again during one regeneration (3.0 TDI, 8.12),
             // which would flash "finished" at every pause.
+            if (regenTest) {
+                // beta4f: GEM D7 - the whole "regeneration started" (window + sound)
+                regenStartUntil = now + REGEN_START_MS;
+                regenStartDismissed = false;
+                regenSound = true;
+                warnLog = "DPF regeneration started: test from GEM";
+            }
             if (regen == 2) {
+                // 1.0.1: a new regeneration (none in the last 90 s): short message
+                if (regenSeenAt == 0 || now - regenSeenAt >= 90000L || now < regenSeenAt) {
+                    regenAnnounced = false;
+                    regenActiveMs = 0;
+                    regenLastActive = 0;
+                }
+                if (regenLastActive != 0 && now > regenLastActive) {
+                    long d = now - regenLastActive;
+                    regenActiveMs += d > 2000L ? 2000L : d;   // a gap counts at most 2 s
+                }
+                regenLastActive = now;
+                if (!regenAnnounced && regenActiveMs >= REGEN_CONFIRM_MS) {
+                    regenAnnounced = true;
+                    regenStartUntil = now + REGEN_START_MS;
+                    regenStartDismissed = false;
+                    regenSound = enabledNow;
+                    warnLog = "DPF regeneration started (active 30 s): message shown";
+                }
                 regenSeenAt = now;
             }
             boolean regenOn = regenSeenAt != 0 && now - regenSeenAt < 90000L;
@@ -943,24 +1250,78 @@ final class Menu {
                 warnState = 1;
             }
             show = show && enabledNow;
-            if (show != warnShown) {
+            if (show != dpfWarnShown) {   // beta4: own flag (warnShown also covers the other windows - a tester 18.12: "DPF warning gone" 1086 times while "module lost" showed)
+                dpfWarnShown = show;
                 warnLog = show ? (warnState == 0 ? "DPF warning shown (regeneration, standing)" : "DPF warning: regeneration finished")
                     : "DPF warning gone";
             }
-            warnShown = show;
+            // 1.0.1: "regeneration started" for 6 s (also while driving)
+            boolean rstart = !show && enabledNow && now < regenStartUntil && !regenStartDismissed;
+            regenStartShown = rstart;
+            // 1.0.1: no data yet from a module that has been paired before
+            boolean wait = !show && !rstart && target >= 0 && enabledNow && Obd.packets() == 0 && Obd.moduleSeen();
+            if (wait && waitSince == 0) {
+                waitSince = now;
+            }
+            int waitStep = 0;
+            if (wait) {
+                long w = now - waitSince;
+                waitStep = w < 0 ? 0 : w >= WAIT_GONE_MS ? 2 : w >= WAIT_ENGINE_MS ? 1 : 0;
+            }
+            wait = wait && !waitDismissed;
+            // 1.0.1-beta1a: the module was talking in this MMI run and went quiet
+            long lastPk = Obd.lastPacketAt();
+            boolean lost = !show && !rstart && !wait && target >= 0 && enabledNow && Obd.packets() > 0
+                && lastPk > 0 && now - lastPk >= LOST_MS
+                && !Obd.engineEcuOff();   // beta4a: after ignition off the module sleeps on purpose
+            if (!lost) {
+                lostDismissed = false;
+            }
+            if (lost != lostShown && !(lost && lostDismissed)) {
+                warnLog = lost ? "module lost: window shown" : "module lost: window gone (data back)";
+            }
+            lost = lost && !lostDismissed;
+            lostShown = lost;
+            boolean lostGone = lost && now - lastPk >= WAIT_GONE_MS;
+            if (wait != waitShown) {
+                StringBuffer wb = new StringBuffer(wait ? "waiting for the module: window shown" : "waiting for the module: window gone");
+                if (!wait && Obd.packets() > 0) {
+                    wb.append(" (data after ").append((now - waitSince) / 1000L).append(" s)");
+                }
+                warnLog = wb.toString();
+            }
+            waitShown = wait;
+            warnShown = show || wait || rstart || lost;
             if (show) {
                 target = WARN;
                 arg = warnState;
+            } else if (rstart) {
+                target = WARN;
+                arg = 5;
+            } else if (wait) {
+                target = WARN;
+                arg = 2 + waitStep;
+            } else if (lost) {
+                target = WARN;
+                arg = lostGone ? 4 : 6;
             }
         }
         if (warnLog != null) {
             log(warnLog);
+        }
+        if (regenSound) {
+            if (regenTest) {
+                Sound.play(Sound.dpfTone(), 1, "GEM test of the regeneration message");
+            } else {
+                Sound.dpf();
+            }
         }
         naviLabel(playerUp && target >= 0);
         Settings.save();
         saveLast();
         Dtc.service(now);
         Trip.save(now);
+        Rec.flush(now);   // 1.0.1-beta3a
         Perf.service(now);
         if (doPerf == 1) {
             Perf.arm();
@@ -978,6 +1339,9 @@ final class Menu {
         if (target != TETRIS && target != WARN) {
             Game.stop();
         }
+        if (target != BALL && target != WARN) {
+            Ball.stop();
+        }
         if (target < 0) {
             if (playerUp) {
                 stopPlayer("map wanted");
@@ -991,7 +1355,8 @@ final class Menu {
             return;
         }
         // main screen to main screen, vehicle data page to page: slide
-        if ((target == MAIN || target == ENGINE) && sentView == target && arg != sentArg) {
+        if ((target == MAIN || target == ENGINE && arg < Screen.STATS_ASK && sentArg < Screen.STATS_ASK)
+            && sentView == target && arg != sentArg) {
             int n = target == MAIN ? Screen.MAINS : Screen.carPages();
             int a = target == MAIN ? arg : Screen.carPos(arg);
             int sa = target == MAIN ? sentArg : Screen.carPos(sentArg);
@@ -1042,19 +1407,30 @@ final class Menu {
             }
             Game.tick(now);
         }
+        if (target == BALL) {
+            if (Ball.running() && driving()) {
+                Ball.pause();
+                log("game paused: the car moves");
+            }
+            Ball.tick(now);
+        }
         boolean viewChange = target != sentView;
         // what the picture shows: redraw when it moves
         int stamp = Settings.version() * 7919 + arg * 31;
         if (target == TETRIS) {
             stamp += Game.version() + (driving() ? 1 << 20 : 0);
+        } else if (target == BALL) {
+            stamp += Ball.version() + (driving() ? 1 << 20 : 0);
         } else if (target == ENGINE) {
-            stamp += Obd.packets();
+            stamp += arg >= Screen.STATS_ASK ? 0 : Obd.packets() + Trip.version() * 13;
         } else if (target == ERR) {
             stamp += Dtc.version() * 3 + (Screen.standing() ? 1 : 0);
         } else if (target == MAIN && arg == Screen.M_ERR) {
             stamp += Dtc.version() * 3;
         } else if (target == WARN) {
-            stamp += Obd.packets();
+            stamp += (arg >= 2 && arg <= 4) || arg == 6 ? (int) ((now / 400L) % 4L) : Obd.packets();   // 1.0.1: waiting dots
+        } else if (target == SET && arg >= 512) {
+            stamp += Obd.espVersion() == null ? 0 : 1;   // 1.0.1: About shows the module once it talks
         } else if (target == PERF) {
             stamp += Perf.version() * 3 + Obd.packets();   // the big speed is live
         } else if (target == MAIN && arg == Screen.M_PERF) {
@@ -1071,7 +1447,7 @@ final class Menu {
             streamFailed(t);
             return;
         }
-        if (viewChange || (target != TETRIS && arg != sentArg)) {
+        if (viewChange || (target != TETRIS && target != BALL && arg != sentArg)) {
             StringBuffer b = new StringBuffer();
             b.append("cluster: view ").append(target).append(" arg ").append(arg);
             log(b.toString());
@@ -1100,6 +1476,9 @@ final class Menu {
         if (sentView == TETRIS && Game.running()) {
             long ms = Game.msToNextTick(System.currentTimeMillis());
             return ms > 250L ? 250L : ms;
+        }
+        if (sentView == BALL && Ball.running()) {
+            return Ball.FRAME_MS;   // beta4: the ball moves all the time
         }
         if (sentView == ENGINE || sentView == PERF || sentView == WARN) {
             return 100L; // the ESP32 sends 5 (performance: 10) times a second

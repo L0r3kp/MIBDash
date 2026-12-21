@@ -44,6 +44,11 @@ Opens by itself when the cluster switches to the NAV tab (autostart), also
 without the MIBDash OBD module - the values then show "--" until it connects.
 Open: click the roller on the NAV tab; close: hold the roller.
 
+MMI WI-FI NETWORK (for setting up the MIBDash OBD module)
+GEM > MIBDash > 5. MMI Wi-Fi network - shows the MMI hotspot's name and password
+(on screen only, not in any log). Useful on units without Audi connect (no SIM
+card slot), whose menu does not show them.
+
 MIBDash OBD module program: the new version is on this card. After installing:
 GEM > MIBDash > MIBDash_options > 4. Update MIBDash OBD (also while driving).
 

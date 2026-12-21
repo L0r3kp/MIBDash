@@ -26,6 +26,10 @@ bad=0
 for f in $(find build/jar -name '*.class'); do
     out=$(javap -c -p -v "$f")
     echo "$out" | grep -q "major version: 46" || { echo "NOT v46: $f"; bad=1; }
+    # "ldc ... // class X" = a class literal (X.class) - invalid in a v46 class (J9 refused NaviLabel in beta4b/4c)
+    if echo "$out" | grep -E "ldc(_w)? +#[0-9]+ +// class " >/dev/null; then
+        echo "CLASS LITERAL (ldc class) in $f:"; echo "$out" | grep -E "ldc(_w)? +#[0-9]+ +// class " | head -5; bad=1
+    fi
     if echo "$out" | grep -E "StringBuilder|invokedynamic|Integer.valueOf|Long.valueOf|Boolean.valueOf|StringConcatFactory|\.class\b.*ldc" >/dev/null; then
         echo "FORBIDDEN in $f:"; echo "$out" | grep -E "StringBuilder|invokedynamic|Integer.valueOf|Long.valueOf|Boolean.valueOf|StringConcatFactory" | head -5; bad=1
     fi

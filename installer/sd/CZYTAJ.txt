@@ -47,6 +47,11 @@ wpietego modulu MIBDash OBD - wtedy parametry pokazuja "--", dane pojawia sie
 same po podlaczeniu modulu. Otwarcie: klik rolka na zakladce NAV; zamkniecie: przytrzymaj rolke.
 Autostart wylaczysz w GEM > MIBDash > MIBDash_opcje > 6.
 
+SIEC WI-FI MMI (do ustawienia modulu MIBDash OBD)
+GEM > MIBDash > 5. Siec Wi-Fi MMI - pokazuje nazwe sieci i haslo hotspotu MMI
+(tylko na ekranie, nie trafia do logow). Przydatne zwlaszcza w MMI bez Audi
+connect (bez gniazda karty SIM), ktore nie maja tych danych w menu.
+
 Program modulu MIBDash OBD: nowa wersja jest na tej karcie. Po instalacji:
 GEM > MIBDash > MIBDash_opcje > 4. Aktualizuj MIBDash OBD (takze w czasie jazdy).
 Pierwsza wersja z ta funkcja (1.0-beta1) musi byc wgrana kablem USB.

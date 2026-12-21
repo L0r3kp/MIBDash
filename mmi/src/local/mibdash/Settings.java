@@ -5,7 +5,8 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 
 /*
- * The user's choices from the settings page: accent colour, skin, language.
+ * The user's choices from the settings page: accent colour, skin, language;
+ * beta4: also the ball style of Arkanoid / Pong (chosen in the game's box).
  * Kept in /mnt/persist/mibdash/settings.txt, three lines "accent=0" etc.,
  * written only when a choice changes (from the probe thread, see save()).
  * A missing or broken file gives the defaults (red, Audi, Polish).
@@ -18,9 +19,10 @@ final class Settings {
     static final int ACCENT = 0;
     static final int SKIN = 1;
     static final int LANG = 2;
-    static final String[] KEYS = {"accent", "skin", "lang"};
+    static final int BALLSTYLE = 3;   // beta4: 0 wheel, 1 turbo, 2 glow
+    static final String[] KEYS = {"accent", "skin", "lang", "ball"};
     /* Number of choices for each setting. */
-    static final int[] COUNT = {5, 3, 2};
+    static final int[] COUNT = {5, 3, 2, 3};
 
     /* RGB of the accent colours: red, blue, green, orange, white. */
     static final int[][] ACCENT_RGB = {
@@ -29,7 +31,7 @@ final class Settings {
 
     private static final Object S = new Object();
     /* Guarded by S. */
-    private static final int[] value = new int[3];
+    private static final int[] value = new int[4];
     private static int version;
     private static boolean dirty;
     private static boolean loaded;

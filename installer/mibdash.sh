@@ -43,7 +43,7 @@ OLD_TAG='#CMPROBE'
 JXE_LINE='BOOTCLASSPATH="$BOOTCLASSPATH:$LSD_DIR/lsd.jxe"'
 # files copied to $HOME_DIR (the jar goes to $JAR)
 FILES="mibdash.sh menu.sh need.txt skin0.yuv.gz skin1.yuv.gz skin2.yuv.gz font.bin dtc.txt gal_dualscreen.conf stream-player.NOTICE.txt stream-player.LICENSE.txt"
-GEM_SCRIPTS="esp_update status menu_on menu_off savelogs car_auto car_manual car_diesel car_petrol car_30tdi car_30bitdi car_20tdi car_show bt_on bt_off autostart_on autostart_off vu_on vu_off streetname_on streetname_off arm uninstall_arm uninstall_now"
+GEM_SCRIPTS="esp_update status menu_on menu_off savelogs car_auto car_manual car_diesel car_petrol car_30tdi car_30bitdi car_20tdi car_show bt_on bt_off autostart_on autostart_off vu_on vu_off streetname_on streetname_off open_click open_hold frame_auto frame_a frame_f music_keys_on music_keys_off hotspot dpftone_on dpftone_off arm uninstall_arm uninstall_now"
 # kept across updates, and taken over from the test versions (ClusterMap P2-P6)
 KEEP="settings.txt perf.txt trip.txt last.txt tetris_best.txt bt_roller.off menu.off car.txt autostart.off vu.off navilabel.off lang.txt"
 OLD_DIR=$PERSIST/cmmenu
@@ -162,7 +162,25 @@ do_check() {
     done < "$SRC/files.txt"
     [ $bad = 0 ] || fail "pliki na karcie sa niekompletne lub uszkodzone - skopiuj paczke jeszcze raz"
     sayl "pliki na karcie: OK" "files on the card: OK"
-    need=$(awk '{ s += $2 } END { print int(s / 1024) + 200 }' "$SRC/files.txt")
+    # beta4e: only what grows in /mnt/persist counts - an update replaces the
+    # same files (beta4d on the author's MMI: "2481 KB free, 3291 needed"
+    # although the update needed far less). MIBDash.jar and the GEM screens
+    # go to /mnt/app (checked below). +300 KB: one file is copied as .new
+    # before it replaces the old one; +200 KB spare.
+    grow=0
+    while read name size rest; do
+        case "$name" in
+            MIBDash.jar|mibdash.esd|mibdash_en.esd|"") continue ;;
+            stream-player) t="$HOME_DIR/bin/stream-player" ;;
+            libdmdt_flush.so) t="$HOME_DIR/lib/libdmdt_flush.so" ;;
+            *) t="$HOME_DIR/$name" ;;
+        esac
+        old=0
+        [ -f "$t" ] && old=$(ls -ln "$t" 2>/dev/null | awk '{ print $5 }')
+        d=$(( ${size:-0} - ${old:-0} ))
+        [ $d -gt 0 ] && grow=$(( grow + d ))
+    done < "$SRC/files.txt"
+    need=$(( grow / 1024 + 500 ))
     f=$(free_kb "$PERSIST")
     if [ -n "$f" ]; then
         [ "$f" -ge "$need" ] || fail "za malo miejsca w $PERSIST: $f KB wolne, potrzeba $need KB"
@@ -299,7 +317,11 @@ do_install() {
           "$HOME_DIR/gem/vu_diag_on.sh" "$HOME_DIR/gem/vu_diag_off.sh" "$HOME_DIR/gem/car_diag_on.sh" \
           "$HOME_DIR/gem/car_diag_off.sh" "$HOME_DIR/gem/vu_text.sh" "$HOME_DIR/gem/vu_cover.sh" \
           "$HOME_DIR/gem/diag.sh" "$HOME_DIR/gem/test_menu.sh" "$HOME_DIR/autostart.on" \
-          "$HOME_DIR/navilabel.mode" "$HOME_DIR"/gem/streetname_m?.sh
+          "$HOME_DIR"/gem/streetname_m?.sh "$HOME_DIR"/gem/frame_b.sh "$HOME_DIR"/gem/frame_c.sh \
+          "$HOME_DIR"/gem/frame_d.sh "$HOME_DIR"/gem/frame_e.sh \
+          "$HOME_DIR"/gem/navcap_??.sh "$HOME_DIR"/gem/tone_??.sh "$HOME_DIR"/gem/toneconn_*.sh \
+          "$HOME_DIR"/gem/regentest.sh
+    case "$(cat "$HOME_DIR/navilabel.mode" 2>/dev/null)" in 8|9|10|11) rm -f "$HOME_DIR/navilabel.mode" ;; esac
     for g in $GEM_SCRIPTS; do
         cmd=$(echo "$g" | sed 's/_/-/g')
         # no printf on this unit
@@ -395,7 +417,16 @@ do_status() {
     if [ -f "$HOME_DIR/autostart.off" ]; then m "autostart menu po przejsciu na NAV: wylaczony" "menu autostart on the NAV tab: off"; else m "autostart menu po przejsciu na NAV: WLACZONY" "menu autostart on the NAV tab: ON"; fi
     if [ -f "$HOME_DIR/vu.off" ]; then m "VU-meter na ekranie Media: wylaczony" "VU meter on the Media screen: off"; else m "VU-meter na ekranie Media: WLACZONY" "VU meter on the Media screen: ON"; fi
     if [ -f "$HOME_DIR/navilabel.off" ]; then m "nazwa ulicy na liczniku przy menu: pokazywana" "street name in the cluster with the menu: shown"; else m "nazwa ulicy na liczniku przy menu: UKRYWANA" "street name in the cluster with the menu: HIDDEN"; fi
+    ko=$(cat "$HOME_DIR/kombi.txt" 2>/dev/null); [ -n "$ko" ] || ko="nieznany"
+    case "$(cat "$HOME_DIR/navilabel.mode" 2>/dev/null)" in 2) fr="F (recznie)";; 7) fr="A (recznie)";; *) fr="automatycznie";; esac
+    m "ramka nazwy ulicy: $fr; licznik: $ko" "street name box: $fr; cluster: $ko"
+    if [ -f "$HOME_DIR/music_keys.off" ]; then m "muzyka przyciskami NAV / mowy przy MIBDash: WYLACZONA" "music with the NAV / voice buttons with MIBDash: OFF"; else m "muzyka przyciskami NAV (poprzedni) / mowy (nastepny) przy MIBDash: wlaczona" "music with the NAV (previous) / voice (next) buttons with MIBDash: on"; fi
+    if [ -f "$HOME_DIR/open_hold" ]; then m "otwieranie menu na mapie: PRZYTRZYMANIE rolki ponad 1 s" "opening the menu on the map: HOLD the roller for over 1 s"; else m "otwieranie menu na mapie: klikniecie rolka" "opening the menu on the map: roller click"; fi
     if [ -f "$HOME_DIR/bt_roller.off" ]; then m "zmiana utworu rolka: WYLACZONA" "track change with the roller: OFF"; else m "zmiana utworu rolka: wlaczona" "track change with the roller: on"; fi
+    dt=$(cat "$HOME_DIR/dpf_tone.txt" 2>/dev/null); [ -n "$dt" ] || dt=21
+    tc=$(cat "$HOME_DIR/tone_conn" 2>/dev/null); [ -n "$tc" ] || tc=120
+    if [ "$tc" = 0 ]; then dc="bez kanalu audio"; dce="no audio channel"; else dc="z kanalem audio $tc"; dce="with audio channel $tc"; fi
+    if [ -f "$HOME_DIR/dpf_tone.off" ]; then m "dzwiek startu wypalania DPF: wylaczony" "DPF regeneration start sound: off"; else m "dzwiek startu wypalania DPF: WLACZONY (dzwiek $dt, $dc)" "DPF regeneration start sound: ON (tone $dt, $dce)"; fi
     m "auto: $(one_line "$HOME_DIR/car.txt")(domyslnie: automat, diesel, silnik rozpoznawany sam)" "car: $(one_line "$HOME_DIR/car.txt")(default: automatic, diesel, engine recognised automatically)"
     ev=$(cat /tmp/mibdash_espver.txt 2>/dev/null); nv=$(cat "$HOME_DIR/esp/version.txt" 2>/dev/null)
     m "MIBDash OBD: ${ev:-wersja nieznana (starsza niz 1.0 albo brak polaczenia)}  |  w MMI z karty: ${nv:-brak}" "MIBDash OBD: ${ev:-version unknown (older than 1.0 or not connected)}  |  in the MMI from the card: ${nv:-none}"
@@ -450,7 +481,8 @@ do_savelogs() {
     for f in /tmp/mibdash.log /tmp/mibdash_obd.log /tmp/mibdash_script.log /tmp/mibdash_player.log /tmp/mibdash_esp.log \
              /tmp/mibdash_vu_bars.log \
              /tmp/mibdash.log.old /tmp/mibdash_obd.log.old "$HOME_DIR/probe.log" "$HOME_DIR/probe.log.old" \
-             "$HOME_DIR/car.txt" "$HOME_DIR/settings.txt" "$HOME_DIR/trip.txt" "$HOME_DIR/perf.txt"; do
+             "$HOME_DIR/car.txt" "$HOME_DIR/settings.txt" "$HOME_DIR/trip.txt" "$HOME_DIR/perf.txt" \
+             "$HOME_DIR/battery.txt" "$HOME_DIR/rec.log" "$HOME_DIR/rec.log.old" "$HOME_DIR/kombi.txt"; do
         # no VIN / IMSI / long numbers in what testers send
         # beta2: nor the MMI Wi-Fi name; the ESP log's 2nd line is cut when its RAM buffer wrapped
         [ -f "$f" ] && scrub "$f" > "$D/$(basename "$f")"
@@ -459,6 +491,13 @@ do_savelogs() {
     sync
     m "Logi zapisane: $D" "Logs saved: $D"
     m "Wyslij caly ten folder autorowi." "Send this whole folder to the author."
+}
+
+# 1.0.1-beta1a: street name box variant (test for other cluster versions)
+set_frame() {
+    echo "$1" > "$HOME_DIR/navilabel.mode"
+    sync
+    sayl "ramka nazwy ulicy przy menu: wariant $2. Zmiana w ciagu 3 s przy otwartym menu - sprawdz dlugosc ramki na liczniku." "street name box with the menu: variant $3. Changes within 3 s with the menu open - check the box length in the cluster."
 }
 
 set_car() {
@@ -470,7 +509,70 @@ set_car() {
     sayl "ustawiono $key=$val (widac po ponownym wejsciu w karte)" "set $key=$val (shown after opening the page again)"
 }
 
+# beta4a: the MMI's Wi-Fi hotspot name and password, from the MMI's own
+# settings (persistence.sqlite, the "WLANAP" record) - for units without Audi
+# connect, whose menu has no WLAN item although the hotspot runs (a user 19.12,
+# variant FM2-H-N). Only to the GEM screen: never into a log or onto the card.
+do_hotspot() {
+    DB=$PERSIST/var/fw/persistence.sqlite
+    if [ ! -r "$DB" ]; then
+        m "Brak pliku ustawien MMI ($DB)." "The MMI settings file is missing ($DB)."
+        return 0
+    fi
+    # The newest whole "WLANAP" record (older copies in the database are cut):
+    # "SSID": network name, "Key0": password, "SSIDBroadcast": visible (a user 19.12).
+    R=$(awk '
+        function val(k,   s) { if (!match($0, "\"" k "\": *\"[^\"]*\"")) return ""
+                               s = substr($0, RSTART, RLENGTH); sub("^\"" k "\": *\"", "", s); sub("\"$", "", s); return s }
+        /"WLANAP"/ { on = 1; c = 0; ts = ""; tk = ""; tb = ""; next }
+        on && /"WLANClient"/ { on = 0 }
+        on { if ((v = val("SSID")) != "") ts = v
+             if ((v = val("Key0")) != "") tk = v
+             if ($0 ~ /"SSIDBroadcast": *true/) tb = "1"
+             if ($0 ~ /"SSIDBroadcast": *false/) tb = "0"
+             if (ts != "") { S = ts; K = tk; B = tb }
+             if (++c >= 30) on = 0 }
+        END { if (S != "") print S "\t" K "\t" B }' "$DB" 2>/dev/null)
+    if [ -z "$R" ]; then
+        m "Nie znaleziono nazwy sieci w ustawieniach MMI. Fragment ustawien hotspotu (szukaj SSID / Key0):" \
+          "No network name found in the MMI settings. The hotspot part of the settings (look for SSID / Key0):"
+        awk '/"WLANAP"/ { on = 1; n++; c = 0; print "--- " n; }
+             on && /"WLANClient"/ { on = 0 }
+             on { s = $0; gsub(/[^ -~]/, "", s); sub(/^[ ,]+/, "", s);
+                  if (s ~ /[A-Za-z0-9]/) print substr(s, 1, 110);
+                  if (++c >= 30) on = 0 }
+             n >= 3 && !on { exit }' "$DB"
+        return 0
+    fi
+    TAB=$(echo x | awk '{ printf "\t" }')
+    S=${R%%"$TAB"*}; R=${R#*"$TAB"}; K=${R%%"$TAB"*}; B=${R#*"$TAB"}
+    m "Siec Wi-Fi MMI (hotspot) - do ustawienia MIBDash OBD:" "MMI Wi-Fi network (hotspot) - for setting up MIBDash OBD:"
+    m "  nazwa sieci: $S" "  network name: $S"
+    m "  haslo: ${K:-(brak w ustawieniach MMI)}" "  password: ${K:-(not in the MMI settings)}"
+    case "$B" in
+        1) m "  widocznosc: widoczna" "  visibility: visible" ;;
+        0) m "  widocznosc: UKRYTA - nazwe wpisz recznie w ustawieniach modulu" "  visibility: HIDDEN - type the name in the module setup" ;;
+    esac
+    m "(tylko na ekranie - nie trafia do logow)" "(on screen only - not in any log)"
+}
+
 case "$1" in
+    hotspot) do_hotspot ;;
+    dpftone-on) rm -f "$HOME_DIR/dpf_tone.off"; sync; sayl "dzwiek przy starcie wypalania DPF: WLACZONY (dzwiek $(cat "$HOME_DIR/dpf_tone.txt" 2>/dev/null || echo 21))" "sound when a DPF regeneration starts: ON (tone $(cat "$HOME_DIR/dpf_tone.txt" 2>/dev/null || echo 21))" ;;
+    dpftone-off) : > "$HOME_DIR/dpf_tone.off"; sync; sayl "dzwiek przy starcie wypalania DPF: WYLACZONY (komunikat na liczniku zostaje)" "sound when a DPF regeneration starts: OFF (the cluster message stays)" ;;
+    tone-14|tone-15|tone-16|tone-17|tone-19|tone-21)
+        # beta4f: plays the MMI tone now (MIBDash.jar, within 1 s) and keeps it as the DPF sound
+        v=${1#tone-}
+        echo "$v" > "$HOME_DIR/dpf_tone.txt"; sync
+        echo "$v" > /tmp/mibdash.tone
+        sayl "dzwiek $v zagra z glosnikow w ciagu 1 s i zostaje dzwiekiem wypalania DPF. Nic nie slychac? Sprobuj D8 (z kanalem audio) i jeszcze raz." \
+             "tone $v plays from the speakers within 1 s and stays the DPF sound. Nothing heard? Try D8 (with the audio channel) and again." ;;
+    regentest) : > /tmp/mibdash.regentest; sayl "test: komunikat 'wypalanie DPF' na liczniku (6 s) i dzwiek - w ciagu 1 s (licznik na NAV)" "test: the 'DPF regeneration' message on the cluster (6 s) and the sound - within 1 s (cluster on NAV)" ;;
+    toneconn-on|toneconn-120|toneconn-121)
+        c=${1#toneconn-}; [ "$c" = on ] && c=123
+        if [ "$c" = 120 ]; then rm -f "$HOME_DIR/tone_conn"; else echo "$c" > "$HOME_DIR/tone_conn"; fi; sync
+        sayl "dzwiek: z kanalem audio $c (MMI sciszy / zatrzyma muzyke na czas sygnalu). Sprawdz D1-D7." "sound: with audio channel $c (the MMI lowers / pauses the music for the tone). Check D1-D7." ;;
+    toneconn-off) echo 0 > "$HOME_DIR/tone_conn"; sync; sayl "dzwiek: bez kanalu audio (muzyka gra normalnie)" "sound: without an audio channel (music plays on)" ;;
     gem) shift; sh "$0" "$@" 2>&1 | gemwrap ;;
     check) do_check "$2" ;;
     install) do_install "$2" "$3" ;;
@@ -491,6 +593,13 @@ case "$1" in
     vu-off) : > "$HOME_DIR/vu.off"; sync; sayl "VU-meter na ekranie Media: WYLACZONY. Zmiana widoczna w ciagu 5 s." "VU meter on the Media screen: OFF. The change shows within 5 s." ;;
     streetname-on|streetname_on) : > "$HOME_DIR/navilabel.off"; sync; sayl "nazwa ulicy / numer drogi na liczniku przy otwartym menu: POKAZYWANA (jak w mapie telefonu)" "street name / road number in the cluster with the menu open: SHOWN" ;;
     streetname-off|streetname_off) rm -f "$HOME_DIR/navilabel.off"; sync; sayl "nazwa ulicy / numer drogi na liczniku przy otwartym menu: UKRYWANA" "street name / road number in the cluster with the menu open: HIDDEN" ;;
+    frame-auto|frame_auto) rm -f "$HOME_DIR/navilabel.mode"; sync; sayl "ramka nazwy ulicy przy menu: AUTOMATYCZNIE wedlug licznika (zmiana w ciagu 3 s przy otwartym menu)" "street name box with the menu: AUTOMATIC by the cluster (changes within 3 s with the menu open)" ;;
+    frame-a|frame_a) set_frame 7 "A - szerokie spacje (licznik 4G8 920 933)" "A - em spaces (cluster 4G8 920 933)" ;;
+    frame-f|frame_f) set_frame 2 "F - jedna spacja (licznik 4G8 920 935)" "F - one space (cluster 4G8 920 935)" ;;
+    music-keys-on|music_keys_on) rm -f "$HOME_DIR/music_keys.off"; sync; sayl "muzyka przyciskami NAV (poprzedni) i mowy (nastepny) przy otwartym MIBDash: WLACZONA" "music with the NAV (previous) and voice (next) buttons while MIBDash is open: ON" ;;
+    music-keys-off|music_keys_off) : > "$HOME_DIR/music_keys.off"; sync; sayl "muzyka przyciskami NAV i mowy: WYLACZONA (przyciski dzialaja fabrycznie)" "music with the NAV and voice buttons: OFF (stock button functions)" ;;
+    open-click|open_click) rm -f "$HOME_DIR/open_hold"; sync; sayl "otwieranie menu na mapie NAV: KLIKNIECIE rolka (zmiana od razu)" "opening the menu on the NAV map: roller CLICK (works at once)" ;;
+    open-hold|open_hold) : > "$HOME_DIR/open_hold"; sync; sayl "otwieranie menu na mapie NAV: PRZYTRZYMANIE rolki ponad 1 s; klikniecie zostaje dla mapy (zmiana od razu)" "opening the menu on the NAV map: HOLD the roller for over 1 s; a click stays with the map (works at once)" ;;
     bt-roller-on|bt-on) rm -f "$HOME_DIR/bt_roller.off"; sync; sayl "zmiana utworu rolka: WLACZONA" "track change with the roller: ON" ;;
     bt-roller-off|bt-off) : > "$HOME_DIR/bt_roller.off"; sync; sayl "zmiana utworu rolka: WYLACZONA" "track change with the roller: OFF" ;;
     car-auto) set_car gearbox auto ;;

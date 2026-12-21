@@ -42,6 +42,7 @@ final class Screen {
     static final int ERR = 5;
     static final int PERF = 6;
     static final int WARN = 7;
+    static final int BALL = 8;     // 1.0.1-beta4: Arkanoid / Pong (arg: game * 16 + box row)
     /* Main screens. */
     static final int M_CAR = 0;
     static final int M_PERF = 1;
@@ -92,6 +93,9 @@ final class Screen {
     static final int CAR_ENGINE = 0;
     static final int CAR_DPF = 1;
     static final int CAR_STATS = 2;
+    static final int CAR_BATT = 3;     // 1.0.1-beta3: battery page
+    /* beta3: ENGINE arg STATS_ASK + 0/1: "reset the statistics?" with No / Yes selected. */
+    static final int STATS_ASK = 16;
     /* beta3: hint line 3 px higher - the cockpit draws its street name label
      * over the bottom centre of the NAV window, from about y 253 down. */
     static final int HINT_Y0 = 241;
@@ -100,15 +104,41 @@ final class Screen {
     static final int HINT_Y_BOX = 270;
     static volatile int hintY = HINT_Y0;
 
-    static final int CAR_PAGES = 3;
+    static final int CAR_PAGES = 4;
 
-    /* beta2: a petrol engine has no DPF page; dots and numbers count 2 pages. */
+    /* beta2: a petrol engine has no DPF page; beta3: a module without the
+     * voltage divider no battery page. Dots and numbers count the pages shown. */
+    /* 1.0.1 (author 21.12): the battery card is left out of this release. */
+    static final boolean BATT_CARD = false;
+
+    static boolean carShown(int page) {
+        if (page == CAR_DPF) {
+            return !Car.petrol();
+        }
+        if (page == CAR_BATT) {
+            return BATT_CARD && Batt.available();   // 1.0.1: card off (author 21.12), the module keeps measuring
+        }
+        return page >= 0 && page < CAR_PAGES;
+    }
+
     static int carPages() {
-        return Car.petrol() ? CAR_PAGES - 1 : CAR_PAGES;
+        int n = 0;
+        for (int i = 0; i < CAR_PAGES; i++) {
+            if (carShown(i)) {
+                n++;
+            }
+        }
+        return n;
     }
 
     static int carPos(int page) {
-        return Car.petrol() && page > CAR_DPF ? page - 1 : page;
+        int n = 0;
+        for (int i = 0; i < page && i < CAR_PAGES; i++) {
+            if (carShown(i)) {
+                n++;
+            }
+        }
+        return n;
     }
 
     /* Texts, [language][id]: 0 Polish, 1 English. */
@@ -243,6 +273,53 @@ final class Screen {
     static final int T_FILL_EST = 163;     // beta5d: DPF fill estimated, threshold not learned yet
     static final int T_IAT_STRIP = 164;    // rc3: air before / after the intercooler, in place of speed
     static final int T_AIR_STRIP = 165;    // rc4: only the air drawn in (no sensor after the intercooler)
+    static final int T_INFO = 166;         // 1.0.1: Settings > About
+    static final int T_INFO_ROWS = 167;    // 5 labels: MIBDash, MIBDash OBD, MMI, site, GitHub
+    static final int T_NO_CONN = 172;
+    static final int T_WAIT_HEAD = 173;    // 1.0.1: waiting for the module
+    static final int T_WAIT_LINE = 174;
+    static final int T_WAIT_ENGINE = 175;
+    static final int T_WAIT_GONE_HEAD = 176;
+    static final int T_WAIT_GONE = 177;
+    static final int T_RS_HEAD = 178;      // 1.0.1: regeneration started
+    static final int T_RS_LINE = 179;
+    static final int T_RS_NOTE = 180;
+    static final int T_LOST_HEAD = 181;    // 1.0.1-beta1a: module lost
+    static final int T_LOST_LINE = 182;
+    static final int T_STATS_RESET = 183;  // 1.0.1-beta3: statistics reset
+    static final int T_STATS_Q = 184;
+    static final int T_STATS_N = 185;
+    static final int T_HINT_STATS = 186;
+    static final int T_BATTERY = 187;         // 1.0.1-beta3: battery page
+    static final int T_B_NOW = 188;
+    static final int T_B_PARK = 189;
+    static final int T_B_CRANK = 190;
+    static final int T_B_CHARGING = 191;
+    static final int T_B_LOWCHG = 192;
+    static final int T_B_OFF = 193;
+    static final int T_B_PARKS = 194;
+    static final int T_B_RATING = 195;
+    static final int T_B_GOOD = 196;
+    static final int T_B_WEAK = 197;
+    static final int T_B_CHECK = 198;
+    static final int T_B_REST = 199;
+    static final int T_B_NOCRANK = 200;
+    static final int T_B_NODATA = 201;
+    static final int T_B_NOPARKS = 202;
+    static final int T_B_MIN = 203;
+    static final int T_B_HIGHCHG = 204;
+    static final int T_B_CRANKL = 205;     // beta3c
+    static final int T_B_RANGE = 206;
+    static final int T_B_CHGL = 207;
+    static final int T_HINT_BALL = 208;    // beta4: ball games
+    static final int T_HINT_PONG = 209;
+    static final int T_LIVES = 210;
+    static final int T_YOU = 211;
+    static final int T_WIN = 212;
+    static final int T_LOSE = 213;
+    static final int T_WINS = 214;
+    static final int T_BALLSTYLE = 215;    // beta4: ball style row in the game box
+    static final int T_BALLS = 216;        // 216-218 wheel, turbo, glow
 
     private static final String[][] TEXT = {
         {
@@ -263,7 +340,7 @@ final class Screen {
             "MENU",
             "PARAMETRY AUTA", "GRY", "USTAWIENIA",
             "Silnik i DPF: temperatury, doładowanie, filtr",
-            "Tetris na boku – klocki lecą w prawo",
+            "Tetris, Arkanoid i Pong – na boku",
             "Kolor akcentu, skórka, język",
             "Karty: silnik, DPF, statystyki",
             "Otwórz",
@@ -333,6 +410,37 @@ final class Screen {
             "TEMP. DOLOTU", "SPALANIE l/h", "szac.",
             "PRZED/ZA IC °C",
             "POWIETRZE °C",
+            "Informacje",
+            "MIBDash", "MIBDash OBD", "MMI", "Strona", "GitHub",
+            "brak połączenia",
+            "CZEKAM NA MODUŁ",
+            "MIBDash OBD jeszcze się nie połączył",
+            "Uruchom silnik – moduł obudzi się szybciej.",
+            "BRAK MODUŁU",
+            "Sprawdź, czy moduł jest w gnieździe OBD. Odłącz go na co najmniej 15 s i podłącz ponownie.",
+            "WYPALANIE DPF",
+            "Rozpoczęło się wypalanie filtra DPF",
+            "Jeśli możesz, jedź dalej do końca regeneracji i nie gaś silnika.",
+            "UTRACONO POŁĄCZENIE",
+            "Brak danych z MIBDash OBD – czekam na moduł",
+            "Wyzeruj statystyki",
+            "Wyzerować statystyki?",
+            "Dystans, czas, spalanie i wartości maksymalne zaczną się od zera.",
+            "rolka: następna karta   ·   klik: wyzeruj   ·   przytrzymaj: mapa",
+            "AKUMULATOR",
+            "NAPIĘCIE", "OSTATNI POSTÓJ", "ŁADOWANIE",
+            "ładuje", "słabe ładowanie", "silnik wyłączony",
+            "Ostatnie postoje", "Stan akumulatora",
+            "Dobry", "Słabnie", "Do sprawdzenia",
+            "spoczynek", "brak pomiaru",
+            "Za mało danych – potrzebny postój ponad 2 h",
+            "Brak zapisanych postojów",
+            "najniżej", "za wysokie ładowanie",
+            "rozruch", "zakres", "ładowanie",
+            "rolka: paletka   ·   klik: wypuść piłkę   ·   przycisk listy: pauza",
+            "rolka: paletka   ·   przycisk listy: pauza",
+            "ŻYCIA", "TY", "WYGRANA!", "PRZEGRANA", "Wygrane",
+            "Piłka", "Felga", "Turbo", "Kulka",
         },
         {
             "ENGINE", "TETRIS", "SETTINGS",
@@ -352,7 +460,7 @@ final class Screen {
             "MENU",
             "VEHICLE DATA", "GAMES", "SETTINGS",
             "Engine and DPF: temperatures, boost, filter",
-            "Sideways Tetris – pieces fly to the right",
+            "Tetris, Arkanoid and Pong – sideways",
             "Accent colour, skin, language",
             "Pages: engine, DPF, trip stats",
             "Open",
@@ -422,6 +530,37 @@ final class Screen {
             "INTAKE AIR", "FUEL l/h", "est.",
             "PRE/POST IC °C",
             "AIR °C",
+            "About",
+            "MIBDash", "MIBDash OBD", "MMI", "Website", "GitHub",
+            "not connected",
+            "WAITING FOR THE MODULE",
+            "MIBDash OBD has not connected yet",
+            "Start the engine – the module wakes up faster.",
+            "NO MODULE",
+            "Check that the module sits in the OBD socket. Unplug it for at least 15 s and plug it in again.",
+            "DPF REGENERATION",
+            "A DPF regeneration has started",
+            "If you can, keep driving until it ends and do not switch the engine off.",
+            "CONNECTION LOST",
+            "No data from MIBDash OBD – waiting for the module",
+            "Reset statistics",
+            "Reset the statistics?",
+            "Distance, time, fuel and maximum values will start from zero.",
+            "roller: next page   ·   click: reset   ·   hold: map",
+            "BATTERY",
+            "VOLTAGE", "LAST PARK", "CHARGING",
+            "charging", "low charging", "engine off",
+            "Recent parks", "Battery condition",
+            "Good", "Weakening", "Have it checked",
+            "at rest", "not measured",
+            "Not enough data – needs a park over 2 h",
+            "No parks recorded yet",
+            "lowest", "charging too high",
+            "cranking", "range", "charging",
+            "roller: paddle   ·   click: launch the ball   ·   list button: pause",
+            "roller: paddle   ·   list button: pause",
+            "LIVES", "YOU", "YOU WIN!", "YOU LOSE", "Wins",
+            "Ball", "Wheel", "Turbo", "Glow",
         },
     };
 
@@ -442,6 +581,8 @@ final class Screen {
     private static final int[] C_CELL = yuv(16, 20, 30);
     private static final int[] C_AMBER = yuv(245, 170, 40);
     private static final int[] C_TRACK = yuv(45, 52, 68);
+    private static final int[] C_TYRE = yuv(70, 74, 82);   // beta4: wheel tyre, turbo blade gaps
+    private static final int[] C_WELL = yuv(28, 30, 36);   // beta4: wheel between spokes   // beta4: wheel tyre, turbo blade gaps
     private static final int[] C_GOOD = yuv(110, 210, 120);
     private static final int[] C_BAD = yuv(240, 85, 75);
     /* Piece colours (I O T S Z J L). */
@@ -497,6 +638,13 @@ final class Screen {
     private final H264 enc = new H264();
     private final int[][] cells = new int[Game.COLS][Game.ROWS];
     private final int[] numbers = new int[5];
+    private final int[] ballNum = new int[8];
+    private final double[] ballPos = new double[6];
+    /* beta4: last ball positions for the glow style's trail (newest first). */
+    private final int[] trailX = new int[5];
+    private final int[] trailY = new int[5];
+    private int trailN;
+    private final int[][] ballCells = new int[Ball.BCOLS][Ball.BROWS];
 
     /* Font data. */
     private final char[] chars;
@@ -604,10 +752,14 @@ final class Screen {
     /* The live part of a view, drawn on canvas. */
     private void values(int view, int arg) {
         if (view == ENGINE) {
-            if (arg == CAR_DPF) {
+            if (arg >= STATS_ASK) {
+                // static
+            } else if (arg == CAR_DPF) {
                 dpfValues();
             } else if (arg == CAR_STATS) {
                 statsValues();
+            } else if (arg == CAR_BATT) {
+                battValues();
             } else {
                 engineValues();
             }
@@ -617,6 +769,8 @@ final class Screen {
             warnValues(arg);
         } else if (view == TETRIS) {
             gameValues(arg);
+        } else if (view == BALL) {
+            ballValues(arg >> 4, arg & 15);
         } else if (view == ERR) {
             errValues(arg);
         }
@@ -633,7 +787,8 @@ final class Screen {
         }
         version += (Car.manual() ? 1 : 0) << 24;   // beta2: car setting changed in GEM
         version += (Car.petrol() ? 1 : 0) << 25;
-        int key = view == TETRIS ? 0 : arg;
+        version += (Batt.available() ? 1 : 0) << 26;   // beta3: battery page shown (page dots)
+        int key = view == TETRIS ? 0 : view == BALL ? arg >> 4 : arg;
         if (view == baseView && key == baseArg && version == baseVersion) {
             return false;
         }
@@ -653,10 +808,14 @@ final class Screen {
         if (view == MAIN) {
             mainBase(arg);
         } else if (view == ENGINE) {
-            if (arg == CAR_DPF) {
+            if (arg >= STATS_ASK) {
+                statsAsk(arg - STATS_ASK);
+            } else if (arg == CAR_DPF) {
                 dpfBase();
             } else if (arg == CAR_STATS) {
                 statsBase();
+            } else if (arg == CAR_BATT) {
+                battBase();
             } else {
                 engineBase();
             }
@@ -668,6 +827,8 @@ final class Screen {
             gamesBase(arg);
         } else if (view == TETRIS) {
             gameBase();
+        } else if (view == BALL) {
+            ballBase(arg >> 4);
         } else if (view == ERR) {
             frame(t(T_ERRORS), -1, T_HINT_LIST);
         } else {
@@ -1027,6 +1188,18 @@ final class Screen {
     /* ------------------------------------------- DPF regeneration warning */
 
     private void warnBase(int arg) {
+        if (arg == 5) {
+            regenStartBase();
+            return;
+        }
+        if (arg == 6) {
+            lostBase();
+            return;
+        }
+        if (arg >= 2) {
+            waitBase(arg - 2);
+            return;
+        }
         boolean done = arg == 1;
         int[] c = done ? C_GOOD : C_AMBER;
         panel(150, 30, 650, 232, false, false);
@@ -1048,7 +1221,85 @@ final class Screen {
         centre(t(T_W_HINT), F_HINT, 400, hintY, C_HINT);
     }
 
+    /* 1.0.1: waiting for the module. step 0: just waiting, 1: + start the
+     * engine (20 s), 2: no module (2 min) - check it, unplug for 15 s. */
+    private void waitBase(int step) {
+        boolean gone = step >= 2;
+        int[] c = gone ? C_AMBER : accent();
+        panel(150, 30, 650, 232, false, false);
+        rect(150, 30, 500, 4, c, 255);
+        rect(150, 229, 500, 3, c, 255);
+        int x = 200;
+        left(t(gone ? T_WAIT_GONE_HEAD : T_WAIT_HEAD), F_HEAD, x, 62, c);
+        if (gone) {
+            String[] lines = wrap(t(T_WAIT_GONE), F_TITLE, 410, 3);
+            for (int i = 0; i < lines.length; i++) {
+                left(lines[i], F_TITLE, x, 104 + i * 26, C_TEXT);
+            }
+        } else {
+            left(t(T_WAIT_LINE), F_TITLE, x, 104, C_TEXT);
+            if (step == 1) {
+                String[] lines = wrap(t(T_WAIT_ENGINE), F_VALUE, 410, 2);
+                for (int i = 0; i < lines.length; i++) {
+                    left(lines[i], F_VALUE, x, 140 + i * 18, C_DIM);
+                }
+            }
+        }
+        centre(t(T_W_HINT), F_HINT, 400, hintY, C_HINT);
+    }
+
+    private void lostBase() {
+        int[] c = accent();
+        panel(150, 30, 650, 232, false, false);
+        rect(150, 30, 500, 4, c, 255);
+        rect(150, 229, 500, 3, c, 255);
+        left(t(T_LOST_HEAD), F_HEAD, 200, 62, c);
+        left(t(T_LOST_LINE), F_TITLE, 200, 104, C_TEXT);
+        centre(t(T_W_HINT), F_HINT, 400, hintY, C_HINT);
+    }
+
+    private void waitValues(int step) {
+        if (step >= 2) {
+            return;
+        }
+        // four dots, one lit after another (redrawn every 0.4 s)
+        int phase = (int) ((System.currentTimeMillis() / 400L) % 4L);
+        int[] acc = accent();
+        for (int i = 0; i < 4; i++) {
+            rect(200 + i * 22, 196, 12, 12, i == phase ? acc : C_TRACK, 255);
+        }
+    }
+
+    private void regenStartBase() {
+        int[] c = C_AMBER;
+        panel(150, 30, 650, 232, false, false);
+        rect(150, 30, 500, 4, c, 255);
+        rect(150, 229, 500, 3, c, 255);
+        char ic = (char) (0xE000 + 2 * 3);
+        left(String.valueOf(ic), F_ICON, 176, 72, c);
+        left(String.valueOf((char) (ic + 1)), F_ICON, 176, 72, c);
+        int x = 290;
+        left(t(T_RS_HEAD), F_HEAD, x, 62, c);
+        left(t(T_RS_LINE), F_TITLE, x, 98, C_TEXT);
+        String[] lines = wrap(t(T_RS_NOTE), F_VALUE, 340, 3);
+        for (int i = 0; i < lines.length; i++) {
+            left(lines[i], F_VALUE, x, 124 + i * 18, C_DIM);
+        }
+        centre(t(T_W_HINT), F_HINT, 400, hintY, C_HINT);
+    }
+
     private void warnValues(int arg) {
+        if (arg == 5) {
+            return;
+        }
+        if (arg == 6) {
+            waitValues(0);
+            return;
+        }
+        if (arg >= 2) {
+            waitValues(arg - 2);
+            return;
+        }
         if (arg == 1) {
             return;
         }
@@ -1078,18 +1329,22 @@ final class Screen {
 
     /* -------------------------------------------------- trip statistics */
 
+    /* beta3: the lower panel 8 px shorter (rows 22 px), the reset button under it. */
+    static final int ST_Y = 134;
+    static final int ST_STEP = 22;
+
     private void statsBase() {
-        frame(t(T_STATS), carPos(CAR_STATS), carPages(), T_HINT_CAR);
+        frame(t(T_STATS), carPos(CAR_STATS), carPages(), hintY == HINT_Y0 ? -1 : T_HINT_STATS);
         for (int i = 0; i < 3; i++) {
             int x = TILE_X0 + i * (TILE_W + TILE_GAP);
             panel(x, 54, x + TILE_W, 126, true, false);
             centre(t(T_VMAX + i), F_LABEL, x + TILE_W / 2, 60, C_DIM);
         }
         int x1 = TILE_X0 + 3 * TILE_W + 2 * TILE_GAP;
-        panel(TILE_X0, 130, x1, 232, false, false);
-        rect(400, 136, 1, 90, C_SEP, 255);
+        panel(TILE_X0, 130, x1, 222, false, false);
+        rect(400, 134, 1, 84, C_SEP, 255);
         for (int r = 0; r < 4; r++) {
-            int y = 136 + r * 24;
+            int y = ST_Y + r * ST_STEP;
             if (r < 3 || !Car.petrol()) {
                 left(t(T_DIST + r), F_VALUE, TILE_X0 + 14, y + 2, C_DIM);
             }
@@ -1097,9 +1352,34 @@ final class Screen {
                 left(t(T_DIST + 4 + r), F_VALUE, 414, y + 2, C_DIM);
             }
             if (r < 3) {
-                rect(TILE_X0 + 14, y + 22, 400 - TILE_X0 - 28, 1, C_TRACK, 255);
-                rect(414, y + 22, x1 - 428, 1, C_TRACK, 255);
+                rect(TILE_X0 + 14, y + 21, 400 - TILE_X0 - 28, 1, C_TRACK, 255);
+                rect(414, y + 21, x1 - 428, 1, C_TRACK, 255);
             }
+        }
+        // the reset button (click opens the question)
+        String bt = t(T_STATS_RESET);
+        int bw = width(bt, F_VALUE) + 40;
+        panel(400 - bw / 2, 227, 400 + bw / 2, 251, false, true);
+        centre(bt, F_VALUE, 400, 229, C_TEXT);
+    }
+
+    /* beta3: "reset the statistics?" - sel 0 No, 1 Yes. */
+    private void statsAsk(int sel) {
+        frame(t(T_STATS), -1, -1);
+        panel(LIST_X0 - 24, 54, LIST_X1 + 24, 160, true, false);
+        centre(t(T_STATS_Q), F_TITLE, 400, 68, C_TEXT);
+        String[] lines = wrap(t(T_STATS_N), F_VALUE, LIST_X1 - LIST_X0 + 20, 3);
+        int y = 98;
+        for (int i = 0; i < lines.length; i++) {
+            centre(lines[i], F_VALUE, 400, y, C_DIM);
+            y += 18;
+        }
+        for (int i = 0; i < 2; i++) {
+            boolean hi = i == sel;
+            int ry = 170 + i * 32;
+            panel(LIST_X0 + 60, ry, LIST_X1 - 60, ry + ROW_H, false, hi);
+            int[] col = i == 1 ? (hi ? C_TEXT : C_BAD) : (hi ? C_TEXT : C_ROW);
+            centre(i == 0 ? t(T_NO) : t(T_STATS_RESET), F_TITLE, 400, ry + ROW_H / 2 - 10, col);
         }
     }
 
@@ -1152,7 +1432,7 @@ final class Screen {
         v[6] = degrees(Trip.get(Trip.OIL));
         v[7] = degrees(Trip.get(Trip.GBX));
         for (int r = 0; r < 4; r++) {
-            int y = 136 + r * 24;
+            int y = ST_Y + r * ST_STEP - 1;
             if (r < 3 || !Car.petrol()) {
                 right(v[r], F_TITLE, 386, y, C_TEXT);
             }
@@ -1161,8 +1441,185 @@ final class Screen {
             }
         }
         if (regen != Trip.NONE && regen >= 30 && !Car.petrol()) {
-            right(v[3], F_TITLE, 386, 136 + 3 * 24, C_AMBER);
+            right(v[3], F_TITLE, 386, ST_Y + 3 * ST_STEP - 1, C_AMBER);
         }
+    }
+
+    /* -------------------------------------------------- battery (1.0.1-beta3) */
+
+    private void battBase() {
+        frame(t(T_BATTERY), carPos(CAR_BATT), carPages(), T_HINT_CAR);
+        for (int i = 0; i < 3; i++) {
+            int x = TILE_X0 + i * (TILE_W + TILE_GAP);
+            panel(x, 54, x + TILE_W, 126, true, false);
+            centre(t(T_B_NOW + i), F_LABEL, x + TILE_W / 2, 60, C_DIM);
+        }
+        int x1 = TILE_X0 + 3 * TILE_W + 2 * TILE_GAP;
+        panel(TILE_X0, 130, x1, 232, false, false);
+        rect(400, 136, 1, 90, C_SEP, 255);
+        left(t(T_B_PARKS), F_LABEL, TILE_X0 + 14, 136, C_DIM);
+        left(t(T_B_RATING), F_LABEL, 414, 136, C_DIM);
+    }
+
+    private void battValues() {
+        int x1 = TILE_X0 + 3 * TILE_W + 2 * TILE_GAP;
+        // tile 1: voltage now and charging
+        int u = Obd.get(Obd.VBAT);
+        if (u == Integer.MIN_VALUE) {
+            int e = Obd.get(Obd.VOLT);
+            u = e == Integer.MIN_VALUE ? e : (e + 5) / 10;
+        }
+        int rpm = Obd.get(Obd.RPM);
+        boolean running = rpm != Integer.MIN_VALUE && rpm > 300;
+        String st;
+        int[] sc;
+        if (u == Integer.MIN_VALUE) {
+            st = "";
+            sc = C_DIM;
+        } else if (!running) {
+            st = t(T_B_OFF);
+            sc = C_DIM;
+        } else if (u > 149) {
+            st = t(T_B_HIGHCHG);
+            sc = C_AMBER;
+        } else if (u >= 132) {
+            st = t(T_B_CHARGING);
+            sc = C_GOOD;
+        } else {
+            st = t(T_B_LOWCHG);
+            sc = C_AMBER;
+        }
+        tileValue(0, u == Integer.MIN_VALUE ? "--" : tenthsOf(u, 1), "V", st, sc);
+        // tile 2: last park
+        int[] pk = Batt.park(0);
+        if (pk == null) {
+            tileValue(1, "--", "", "", C_DIM);
+        } else {
+            String[] d = parkBig(pk[0]);
+            tileValue(1, d[0], d[1], volts2(pk[1], pk[2]), C_DIM);
+        }
+        // tile 3 (beta3c): charging this drive - lowest, range under it
+        int c = Batt.crank();
+        int rc = Batt.rateCrank(c);
+        int cmin = Batt.chargeMin();
+        int cmax = Batt.chargeMax();
+        if (cmin == Batt.NONE) {
+            tileValue(2, "--", "V", running ? "" : t(T_B_OFF), C_DIM);
+        } else {
+            StringBuffer r = new StringBuffer(24);
+            r.append(t(T_B_RANGE)).append(' ').append(tenthsOf(cmin, 1)).append('–').append(tenthsOf(cmax, 1)).append(" V");
+            int rcm = Batt.rateCharge(cmin) == Batt.GOOD && Batt.rateCharge(cmax) == Batt.GOOD ? Batt.GOOD : Batt.WEAK;
+            tileValue(2, tenthsOf(cmin, 1), "V", r.toString(), rcm == Batt.GOOD ? C_DIM : C_AMBER);
+        }
+        // recent parks
+        int n = Batt.parks();
+        if (n == 0) {
+            left(t(T_B_NOPARKS), F_VALUE, TILE_X0 + 14, 160, C_DIM);
+        }
+        for (int i = 0; i < n; i++) {
+            int[] r = Batt.park(i);
+            int y = 154 + i * 15;
+            left(parkTime(r[0]), F_VALUE, TILE_X0 + 14, y, i == 0 ? C_TEXT : C_ROW);
+            int[] col = r[0] >= Batt.REST_MIN ? rateColour(Batt.rateRest(r[2])) : C_ROW;
+            right(volts2(r[1], r[2]), F_VALUE, 386, y, col == C_GOOD ? (i == 0 ? C_TEXT : C_ROW) : col);
+        }
+        // rating
+        int rt = Batt.rating();
+        if (rt == Batt.NONE) {
+            String[] lines = wrap(t(T_B_NODATA), F_VALUE, x1 - 428, 3);
+            for (int i = 0; i < lines.length; i++) {
+                left(lines[i], F_VALUE, 414, 160 + i * 18, C_DIM);
+            }
+            return;
+        }
+        left(rateText(rt), F_HEAD, 414, 154, rateColour(rt));
+        int rest = Batt.rest();
+        left(t(T_B_REST), F_VALUE, 414, 190, C_DIM);
+        right(rest == Batt.NONE ? "--" : join(tenthsOf(rest, 1), " V"), F_TITLE, x1 - 14, 189,
+            rest == Batt.NONE ? C_DIM : rateColour(Batt.rateRest(rest)));
+        // beta3c: cranking when it was caught, else the lowest charging this drive
+        if (c != Batt.NONE) {
+            left(t(T_B_CRANKL), F_VALUE, 414, 210, C_DIM);
+            right(join(tenthsOf(c, 1), " V"), F_TITLE, x1 - 14, 209, rateColour(rc));
+        } else {
+            left(t(T_B_CHGL), F_VALUE, 414, 210, C_DIM);
+            right(cmin == Batt.NONE ? "--" : join(tenthsOf(cmin, 1), " V"), F_TITLE, x1 - 14, 209,
+                cmin == Batt.NONE ? C_DIM : rateColour(Batt.rateCharge(cmin)));
+        }
+    }
+
+    /* Big value with its unit centred in tile i, a small line under it. */
+    private void tileValue(int i, String big, String unit, String sub, int[] subColour) {
+        int cx = TILE_X0 + i * (TILE_W + TILE_GAP) + TILE_W / 2;
+        int w = width(big, F_BIG2) + (unit.length() > 0 ? 4 + width(unit, F_UNIT) : 0);
+        int x = cx - w / 2;
+        left(big, F_BIG2, x, 70, C_TEXT);
+        if (unit.length() > 0) {
+            left(unit, F_UNIT, x + width(big, F_BIG2) + 4, 90, C_DIM);
+        }
+        if (sub.length() > 0) {
+            centre(sub, F_SMALL, cx, 108, subColour);
+        }
+    }
+
+    private String rateText(int r) {
+        return r == Batt.GOOD ? t(T_B_GOOD) : r == Batt.WEAK ? t(T_B_WEAK) : r == Batt.CHECK ? t(T_B_CHECK) : "";
+    }
+
+    private int[] rateColour(int r) {
+        return r == Batt.GOOD ? C_GOOD : r == Batt.WEAK ? C_AMBER : r == Batt.CHECK ? C_BAD : C_DIM;
+    }
+
+    /* "12.6 › 12.4 V" (tenths; 0 = not measured). */
+    private static String volts2(int v0, int vmin) {
+        if (v0 <= 0) {
+            return "--";
+        }
+        StringBuffer s = new StringBuffer(16);
+        s.append(tenthsOf(v0, 1));
+        if (vmin > 0 && vmin != v0) {
+            s.append(" › ").append(tenthsOf(vmin, 1));
+        }
+        s.append(" V");
+        return s.toString();
+    }
+
+    /* Park length for a list row: "45 min", "14 h 05 min", "3 d 4 h". */
+    private String parkTime(int min) {
+        StringBuffer s = new StringBuffer(16);
+        if (min < 60) {
+            s.append(min).append(" min");
+        } else if (min < 48 * 60) {
+            s.append(min / 60).append(" h ");
+            if (min % 60 < 10) {
+                s.append('0');
+            }
+            s.append(min % 60).append(" min");
+        } else {
+            s.append(min / 1440).append(lang() == 0 ? " d " : " d ").append((min % 1440) / 60).append(" h");
+        }
+        return s.toString();
+    }
+
+    /* Park length for the tile (digits font): {"14:05", "h"} or {"45", "min"}. */
+    private static String[] parkBig(int min) {
+        StringBuffer s = new StringBuffer(8);
+        if (min < 60) {
+            s.append(min);
+            String[] r = {s.toString(), "min"};
+            return r;
+        }
+        if (min < 100 * 60) {
+            s.append(min / 60).append(':');
+            if (min % 60 < 10) {
+                s.append('0');
+            }
+            s.append(min % 60);
+        } else {
+            s.append(min / 60);
+        }
+        String[] r = {s.toString(), "h"};
+        return r;
     }
 
     private String degrees(int v) {
@@ -1786,23 +2243,299 @@ final class Screen {
         return r;
     }
 
-    /* Games list: Tetris (with the best score), Back. */
+    /* Games list: Tetris, Arkanoid (best scores), Pong (games won), Back. */
+    static final String[] GAME_NAMES = {"Tetris", "Arkanoid", "Pong"};
+
     private void gamesBase(int sel) {
         frame(t(T_GAMES), -1, T_HINT_LIST);
-        for (int i = 0; i < 2; i++) {
-            int y = 56 + i * 36;
+        for (int i = 0; i < 4; i++) {
+            int y = 54 + i * 36;
             panel(LIST_X0, y, LIST_X1, y + 32, false, i == sel);
             int cy = y + 16;
             int[] col = i == sel ? C_TEXT : C_ROW;
-            if (i == 1) {
+            if (i == 3) {
                 left(backLabel(), F_TITLE, LIST_X0 + 18, cy - 10, col);
                 continue;
             }
-            left("Tetris", F_TITLE, LIST_X0 + 18, cy - 10, col);
-            StringBuffer v = new StringBuffer(t(T_BEST_SHORT));
-            v.append(": ").append(Game.best()).append("  ›");
+            left(GAME_NAMES[i], F_TITLE, LIST_X0 + 18, cy - 10, col);
+            StringBuffer v = new StringBuffer(t(i == 2 ? T_WINS : T_BEST_SHORT));
+            v.append(": ").append(i == 0 ? Game.best() : Ball.best(i == 1 ? Ball.ARKANOID : Ball.PONG)).append("  ›");
             right(v.toString(), F_VALUE, LIST_X1 - 16, cy - 8, C_DIM);
         }
+    }
+
+    /* ------------------------------------------- ball games (beta4) */
+
+    private static final int[][] BRICK = {
+        yuv(230, 80, 80), yuv(245, 150, 50), yuv(240, 210, 60), yuv(90, 210, 100),
+        yuv(60, 200, 230), yuv(70, 120, 235), yuv(180, 90, 220), yuv(230, 80, 160),
+    };
+
+    /* beta4: the ball, 12 x 12 px at (x0, y0), drawn per pixel with soft
+     * edges. style 0 wheel (tyre, silver rim, 5 spokes, accent hub),
+     * 1 turbo (silver housing, 7 curved accent blades, spins 3x faster),
+     * 2 glow (accent ball with a white core, trail drawn by trail()).
+     * spin: rolling angle from Ball (rad). */
+    private void ball(int x0, int y0, int style, double spin, int[] acc) {
+        double r0 = Ball.BALL / 2.0;
+        double cx = x0 + r0;
+        double cy = y0 + r0;
+        double rot = style == 1 ? spin * 3.0 : spin;
+        for (int y = y0 - 2; y < y0 + Ball.BALL + 2; y++) {
+            for (int x = x0 - 2; x < x0 + Ball.BALL + 2; x++) {
+                double dx = x + 0.5 - cx;
+                double dy = y + 0.5 - cy;
+                double d = Math.sqrt(dx * dx + dy * dy);
+                if (style == 2) {
+                    double edge = r0 + 1.5 - d;   // glow: soft rim 1.5 px outside the ball
+                    if (edge <= 0) {
+                        continue;
+                    }
+                    int a = edge >= 2.5 ? 255 : (int) (edge / 2.5 * 255);
+                    dot(x, y, acc, a);
+                    if (d < 3.6) {
+                        dot(x, y, C_TEXT, d < 2.2 ? 255 : (int) ((3.6 - d) / 1.4 * 255));
+                    }
+                    continue;
+                }
+                double cov = r0 - d + 0.5;   // coverage of the outline
+                if (cov <= 0) {
+                    continue;
+                }
+                int a = cov >= 1 ? 255 : (int) (cov * 255);
+                int[] c;
+                double ang = Math.atan2(dy, dx) - rot;
+                if (style == 0) {
+                    if (d > 5.6) {
+                        c = C_TYRE;
+                    } else if (d > 4.5) {
+                        c = C_TEXT;   // rim
+                    } else if (d < 1.6) {
+                        c = acc;      // hub
+                    } else {
+                        double k = ang * 5.0 / 6.283185307179586;
+                        double f = k - Math.floor(k);
+                        double off = (f > 0.5 ? 1.0 - f : f) * 6.283185307179586 / 5.0 * d;   // px from the nearest spoke
+                        c = off < 0.75 ? C_ROW : C_WELL;   // spoke or the dark gap behind it
+                    }
+                } else {
+                    if (d > 5.6) {
+                        c = C_ROW;    // housing
+                    } else if (d < 1.4) {
+                        c = C_TEXT;   // nut
+                    } else {
+                        double k = (ang - d * 0.35) * 7.0 / 6.283185307179586;   // curved blades
+                        double f = k - Math.floor(k);
+                        if (f > 0.45) {
+                            c = C_WELL;
+                        } else {
+                            c = acc;
+                        }
+                    }
+                }
+                dot(x, y, c, a);
+            }
+        }
+    }
+
+    /* beta4: glow style - fading accent dots on the last positions. */
+    private void trail(int bx, int by, boolean moving, int[] acc) {
+        if (!moving) {
+            trailN = 0;
+            return;
+        }
+        if (trailN > 0) {
+            int jx = bx - trailX[0];
+            int jy = by - trailY[0];
+            if (jx * jx + jy * jy > 60 * 60) {
+                trailN = 0;   // new serve / new ball: no trail across the field
+            }
+        }
+        double h = Ball.BALL / 2.0;
+        for (int i = trailN - 1; i >= 0; i--) {   // oldest first, smaller and fainter
+            disc(trailX[i] + h, trailY[i] + h, h - 1.5 - i * 1.0, acc, 170 - i * 32);
+        }
+        if (trailN > 0 && trailX[0] == bx && trailY[0] == by) {
+            return;
+        }
+        for (int i = trailX.length - 1; i > 0; i--) {
+            trailX[i] = trailX[i - 1];
+            trailY[i] = trailY[i - 1];
+        }
+        trailX[0] = bx;
+        trailY[0] = by;
+        if (trailN < trailX.length) {
+            trailN++;
+        }
+    }
+
+    /* beta4: filled circle with a soft edge. */
+    private void disc(double cx, double cy, double r, int[] c, int a) {
+        if (r < 0.8 || a <= 0) {
+            return;
+        }
+        for (int y = (int) (cy - r - 1); y <= (int) (cy + r + 1); y++) {
+            for (int x = (int) (cx - r - 1); x <= (int) (cx + r + 1); x++) {
+                double dx = x + 0.5 - cx;
+                double dy = y + 0.5 - cy;
+                double cov = r - Math.sqrt(dx * dx + dy * dy) + 0.5;
+                if (cov > 0) {
+                    dot(x, y, c, cov >= 1 ? a : (int) (cov * a));
+                }
+            }
+        }
+    }
+
+    /* One pixel with alpha: luma here, chroma a quarter on the shared 2x2 sample. */
+    private void dot(int x, int y, int[] c, int a) {
+        luma(x, y, c, a);
+        int cw = H264.W / 2;
+        int cxx = x >> 1;
+        int cyy = y >> 1;
+        if (x < 0 || y < 0 || cxx >= cw || cyy >= H264.H / 2) {
+            return;
+        }
+        int q = a / 4;
+        int i = H264.Y_SIZE + cyy * cw + cxx;
+        int u = canvas[i] & 0xff;
+        canvas[i] = (byte) (u + (c[1] - u) * q / 255);
+        int j = i + H264.C_SIZE;
+        int v = canvas[j] & 0xff;
+        canvas[j] = (byte) (v + (c[2] - v) * q / 255);
+    }
+
+    private void ballBase(int game) {
+        frame(game == Ball.PONG ? "PONG" : "ARKANOID", -1, -1);
+        panel(Ball.FX0 - 4, Ball.FY0 - 4, Ball.FX1 + 3, Ball.FY1 + 3, true, false);
+        rect(Ball.FX0, Ball.FY0, Ball.FW, Ball.FH, C_BOARD, 255);
+        if (game == Ball.PONG) {
+            for (int y = Ball.FY0 + 4; y < Ball.FY1 - 4; y += 16) {
+                rect(Ball.FX0 + Ball.FW / 2 - 1, y, 2, 8, C_TRACK, 255);
+            }
+        }
+    }
+
+    /* sel: highlighted row of the box when the game does not run (0 Start, 1 Back). */
+    private void ballValues(int game, int sel) {
+        int st = Ball.snapshot(ballNum, ballPos, ballCells);
+        int[] acc = accent();
+        if (ballNum[7] != game) {
+            st = Ball.IDLE;
+        }
+        // top row: Arkanoid points left, lives right; Pong scores
+        if (game == Ball.ARKANOID) {
+            StringBuffer s = new StringBuffer(t(T_SCORE));
+            s.append("  ").append(ballNum[1]);
+            left(s.toString(), F_VALUE, Ball.FX0, 22, C_DIM);
+            StringBuffer l = new StringBuffer(t(T_LEVEL));
+            l.append(' ').append(ballNum[3]).append("   ").append(t(T_LIVES)).append(' ');
+            int lw = width(l.toString(), F_VALUE);
+            int x = Ball.FX1 - lw - 3 * 12;
+            left(l.toString(), F_VALUE, x, 22, C_DIM);
+            for (int i = 0; i < Ball.LIVES; i++) {
+                rect(x + lw + i * 12, 27, 8, 8, i < ballNum[2] && st != Ball.IDLE ? acc : C_TRACK, 255);
+            }
+            for (int c = 0; c < Ball.BCOLS; c++) {
+                for (int r = 0; r < Ball.BROWS; r++) {
+                    int h = ballCells[c][r];
+                    if (h == 0 || st == Ball.IDLE) {
+                        continue;
+                    }
+                    int bx = Ball.BX0 + c * Ball.CELL_W + 1;
+                    int by = Ball.FY0 + r * Ball.CELL_H + 1;
+                    int[] col = BRICK[r % BRICK.length];
+                    rect(bx, by, Ball.CELL_W - 2, Ball.CELL_H - 2, col, 255);
+                    rect(bx, by, Ball.CELL_W - 2, 2, h > 1 ? C_TEXT : new int[] {col[0] + 30 > 235 ? 235 : col[0] + 30, col[1], col[2]}, 255);
+                }
+            }
+        } else {
+            StringBuffer y = new StringBuffer(t(T_YOU));
+            y.append("  ").append(ballNum[1]);
+            left(y.toString(), F_VALUE, Ball.FX0, 22, C_DIM);
+            StringBuffer m = new StringBuffer();
+            m.append(ballNum[2]).append("  MMI");
+            right(m.toString(), F_VALUE, Ball.FX1, 22, C_DIM);
+            if (st != Ball.IDLE) {
+                centre(String.valueOf(ballNum[1]), F_MID, Ball.FX0 + Ball.FW / 4, Ball.FY0 + 10, C_TRACK);
+                centre(String.valueOf(ballNum[2]), F_MID, Ball.FX0 + 3 * Ball.FW / 4, Ball.FY0 + 10, C_TRACK);
+            }
+            rect(Ball.CPU_X, (int) ballPos[3], Ball.PAD_W, Ball.PAD_H, C_ROW, 255);
+        }
+        rect(Ball.PAD_X, (int) ballPos[2], Ball.PAD_W, Ball.PAD_H, acc, 255);
+        int style = Settings.get(Settings.BALLSTYLE);
+        if (st == Ball.RUNNING || st == Ball.PAUSED) {
+            int bx = (int) ballPos[0];
+            int by = (int) ballPos[1];
+            if (style == 2) {
+                trail(bx, by, st == Ball.RUNNING && ballPos[5] > 0, acc);
+            }
+            ball(bx, by, style, ballPos[4], acc);
+        } else {
+            trailN = 0;
+        }
+        if (st == Ball.RUNNING) {
+            centre(t(game == Ball.PONG ? T_HINT_PONG : T_HINT_BALL), F_HINT, 400, hintY, C_HINT);
+            return;
+        }
+        boolean drive = Menu.driving();
+        int pcx = Ball.FX0 + Ball.FW / 2;
+        if (st == Ball.PAUSED) {
+            int pw = 272;
+            int ph = 76;
+            int px0 = pcx - pw / 2;
+            int py0 = (Ball.FY0 + (Ball.FH - ph) / 2) & ~1;
+            panel(px0, py0, px0 + pw, py0 + ph, true, false);
+            if (drive) {
+                centre(t(T_DRIVE), F_TITLE, pcx, py0 + 12, C_AMBER);
+                centre(t(T_DRIVE2), F_SMALL, pcx, py0 + 44, C_DIM);
+                centre(t(T_LEAVE_HINT), F_HINT, 400, hintY, C_HINT);
+            } else {
+                centre(t(T_PAUSE), F_TITLE, pcx, py0 + 26, C_TEXT);
+                centre(t(T_PAUSE_HINT), F_HINT, 400, hintY, C_HINT);
+            }
+            return;
+        }
+        centre(t(drive ? T_DRIVE2 : T_HINT_LIST), F_HINT, 400, hintY, drive ? C_AMBER : C_HINT);
+        int boxW = 272;
+        int boxH = st == Ball.OVER ? 154 : 124;
+        int bx0 = pcx - boxW / 2;
+        int by0 = (Ball.FY0 + (Ball.FH - boxH) / 2) & ~1;
+        panel(bx0, by0, bx0 + boxW, by0 + boxH, true, false);
+        int y = by0 + 10;
+        if (st == Ball.OVER) {
+            String head = game == Ball.PONG ? t(ballNum[5] == 1 ? T_WIN : T_LOSE) : t(T_OVER);
+            centre(head, F_TITLE, pcx, y, game == Ball.PONG && ballNum[5] == 1 ? C_GOOD : C_TEXT);
+            y += 30;
+        }
+        for (int i = 0; i < 3; i++) {   // beta4: Start, Ball style, Back
+            int ry = y + i * 28;
+            panel(pcx - 100, ry, pcx + 100, ry + 24, false, i == sel);
+            String label;
+            if (i == 0) {
+                label = t(T_START);
+            } else if (i == 1) {
+                StringBuffer b = new StringBuffer(t(T_BALLSTYLE));
+                b.append(": ").append(t(T_BALLS + style));
+                label = b.toString();
+            } else {
+                label = backLabel();
+            }
+            centre(label, F_TITLE, i == 1 ? pcx - 10 : pcx, ry + 2, i == sel ? C_TEXT : C_ROW);
+            if (i == 1) {
+                ball(pcx + 100 - 22, ry + 6, style, 0.5, acc);
+            }
+        }
+        y += 88;
+        StringBuffer b = new StringBuffer(t(game == Ball.PONG ? T_WINS : T_BEST));
+        b.append("  ");
+        String best = String.valueOf(ballNum[4]);
+        if (st == Ball.IDLE) {
+            best = String.valueOf(Ball.best(game));
+        }
+        int w = width(b.toString(), F_SMALL) + width(best, F_MID);
+        int x = pcx - w / 2;
+        left(b.toString(), F_SMALL, x, y + 8, C_DIM);
+        left(best, F_MID, x + width(b.toString(), F_SMALL), y, C_TEXT);
     }
 
     private void gameBase() {
@@ -1897,16 +2630,26 @@ final class Screen {
         int sel = list % 16;
         frame(t(T_SETTINGS), -1, T_HINT_LIST);
         int[] acc = accent();
+        if (level == 2) {
+            infoBase();
+            return;
+        }
         if (level == 0) {
-            int top = 56;
-            int rh = 32;
-            for (int i = 0; i < 4; i++) {
-                int y = top + i * 36;
+            // 1.0.1: five rows (About added before Back)
+            int top = 52;
+            int rh = 30;
+            for (int i = 0; i < 5; i++) {
+                int y = top + i * 34;
                 panel(LIST_X0, y, LIST_X1, y + rh, false, i == sel);
                 int cy = y + rh / 2;
                 int[] col = i == sel ? C_TEXT : C_ROW;
-                if (i == 3) {
+                if (i == 4) {
                     left(backLabel(), F_TITLE, LIST_X0 + 18, cy - 10, col);
+                    continue;
+                }
+                if (i == 3) {
+                    left(t(T_INFO), F_TITLE, LIST_X0 + 18, cy - 10, col);
+                    right("›", F_VALUE, LIST_X1 - 16, cy - 8, C_DIM);
                     continue;
                 }
                 left(t(T_ACCENT + i), F_TITLE, LIST_X0 + 18, cy - 10, col);
@@ -1943,6 +2686,93 @@ final class Screen {
             left(valueName(sub, i), F_TITLE, tx, cy - 10, col);
             if (i == current) {
                 left("✓", F_CHECK, LIST_X1 - 30, cy - 11, acc);
+            }
+        }
+    }
+
+    /* 1.0.1: Settings > About - versions and where to find MIBDash. */
+    private static String train;
+
+    private static String train() {
+        if (train != null) {
+            return train;
+        }
+        String[] files = {"/net/rcc/dev/shmem/version.txt", "/dev/shmem/version.txt"};
+        for (int i = 0; i < files.length && train == null; i++) {
+            java.io.FileInputStream in = null;
+            try {
+                java.io.File f = new java.io.File(Root.f(files[i]));
+                if (!f.exists()) {
+                    continue;
+                }
+                in = new java.io.FileInputStream(f);
+                byte[] b = new byte[65536];
+                int n = 0;
+                int r;
+                while (n < b.length && (r = in.read(b, n, b.length - n)) > 0) {
+                    n += r;
+                }
+                String text = new String(b, 0, n);
+                int k = text.indexOf("Current train");
+                if (k >= 0) {
+                    int eq = text.indexOf('=', k);
+                    int end = text.indexOf('\n', k);
+                    if (end < 0) {
+                        end = text.length();
+                    }
+                    if (eq > 0 && eq < end) {
+                        StringBuffer v = new StringBuffer();
+                        for (int j = eq + 1; j < end; j++) {
+                            char c = text.charAt(j);
+                            if (c != '"' && c != '\'' && c != '\r' && c != ' ') {
+                                v.append(c);
+                            }
+                        }
+                        if (v.length() > 0) {
+                            train = v.toString();
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                // try the next file
+            } finally {
+                if (in != null) {
+                    try {
+                        in.close();
+                    } catch (Throwable t) {
+                        // ignore
+                    }
+                }
+            }
+        }
+        if (train == null) {
+            train = "?";
+        }
+        return train;
+    }
+
+    private void infoBase() {
+        StringBuffer crumb = new StringBuffer(t(T_SETTINGS));
+        crumb.append("  ›  ").append(t(T_INFO));
+        left(crumb.toString(), F_SMALL, LIST_X0, 54, C_DIM);
+        String mib = Trip.readFile(Root.f("/mnt/persist/mibdash/version.txt"));
+        String esp = Obd.espVersion();
+        String[] values = {
+            mib == null ? "?" : mib.trim(),
+            esp == null || esp.length() == 0 ? t(T_NO_CONN) : esp,
+            train(),
+            "mibdash.com",
+            "github.com/L0r3kp/MIBDash",
+        };
+        int top = 72;
+        int[] acc = accent();
+        panel(LIST_X0, top, LIST_X1, top + 5 * 30 + 4, true, false);
+        for (int i = 0; i < 5; i++) {
+            int y = top + 8 + i * 30;
+            left(t(T_INFO_ROWS + i), F_VALUE, LIST_X0 + 18, y + 2, C_DIM);
+            right(values[i], F_VALUE, LIST_X1 - 16, y + 2, i >= 3 ? acc : C_TEXT);
+            if (i < 4) {
+                rect(LIST_X0 + 18, y + 24, LIST_X1 - LIST_X0 - 34, 1, C_TRACK, 255);
             }
         }
     }

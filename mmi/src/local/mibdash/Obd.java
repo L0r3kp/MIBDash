@@ -78,9 +78,18 @@ final class Obd implements Runnable {
     /* rc3: air temperature after the intercooler (0x77 / 0x68 sensor 2), degC;
      * IAT is the one before it (0x0F, air drawn in). */
     static final int IAT2 = 23;
+    /* 1.0.1-beta3 (battery page): module's own voltage tenths of a volt (divider),
+     * the last park: minutes, volts at switch-off and lowest (tenths), wakes
+     * without engine; lowest voltage while cranking (tenths). */
+    static final int VBAT = 24;
+    static final int SLP = 25;
+    static final int VSL = 26;
+    static final int VMN = 27;
+    static final int SLW = 28;
+    static final int CRK = 29;
     static final String[] KEYS = {"oil", "cool", "gbx", "bst", "rpm", "spd",
         "sootc", "soots", "dpfkm", "fill", "regen", "regp", "dpfdp", "egt1", "ash", "egt2", "dpfavg", "dpft", "volt", "regt",
-        "iat", "fuel", "fille", "iat2"};
+        "iat", "fuel", "fille", "iat2", "v", "slp", "vsl", "vmn", "slw", "crk"};
 
     private static final Object L = new Object();
     /* Guarded by L. */
@@ -269,6 +278,7 @@ final class Obd implements Runnable {
             if (text.startsWith("TRIP1")) {
                 try {
                     Trip.parse(text);
+                    Rec.trip(text);   // 1.0.1-beta3a: drive recorder
                 } catch (Throwable t) {
                     log("bad TRIP packet", t);
                 }
@@ -292,6 +302,13 @@ final class Obd implements Runnable {
                 continue;
             }
             noteVersion(text);
+            noteKombi(text);
+            try {
+                Batt.note(text);   // 1.0.1-beta3: parks, cranking
+                Rec.cmd(text);     // 1.0.1-beta3a: drive recorder
+            } catch (Throwable t) {
+                log("battery note failed", t);
+            }
             int n;
             try {
                 n = parse(text, from);
@@ -352,6 +369,46 @@ final class Obd implements Runnable {
         log(new StringBuffer("ESP32 program version ").append(v).toString());
     }
 
+    /* 1.0.1: " kombi=4G8920933F/0043" (cluster part number / SW, read by the
+     * module from address 17). Kept in /mnt/persist so the street-name box
+     * variant is right from the next start, before the module talks. */
+    static final String KOMBI_FILE = Root.f("/mnt/persist/mibdash/kombi.txt");
+    private static volatile String kombi;
+
+    private static void noteKombi(String text) {
+        int k = text.indexOf(" kombi=");
+        if (k < 0) {
+            return;
+        }
+        int e = text.indexOf(' ', k + 7);
+        String v = text.substring(k + 7, e < 0 ? text.length() : e).trim();
+        if (v.length() == 0 || v.equals(kombi)) {
+            return;
+        }
+        kombi = v;
+        String old = Trip.readFile(KOMBI_FILE);
+        if (old != null && old.trim().equals(v)) {
+            return;
+        }
+        FileOutputStream out = null;
+        try {
+            out = new FileOutputStream(KOMBI_FILE);
+            out.write(v.getBytes());
+            out.write('\n');
+        } catch (Throwable t) {
+            // only the street-name box variant depends on it
+        } finally {
+            if (out != null) {
+                try {
+                    out.close();
+                } catch (Throwable t) {
+                    // ignore
+                }
+            }
+        }
+        log(new StringBuffer("cluster ").append(v).toString());
+    }
+
     static String espVersion() {
         return espFw;
     }
@@ -391,6 +448,14 @@ final class Obd implements Runnable {
         int len = text.length();
         synchronized (L) {
             packets++;
+            lastPacketAt = now;
+            // beta4a: ignition off (the engine ECU stopped answering) - the module then
+            // loses the MMI's Wi-Fi and sleeps; that is no "module lost" (author 19.12)
+            if (text.indexOf(" ecu=0") >= 0) {
+                engineEcuOff = true;
+            } else if (text.indexOf(" ecu=1") >= 0) {
+                engineEcuOff = false;
+            }
             lastFrom = from;
             while (i < len) {
                 while (i < len && text.charAt(i) <= ' ') {
@@ -439,8 +504,53 @@ final class Obd implements Runnable {
             b.append(from);
             log(b.toString());
             Probe.status(b.toString());
+            markModuleSeen();
         } catch (Throwable t) {
             log("cannot switch the menu on", t);
+        } finally {
+            if (out != null) {
+                try {
+                    out.close();
+                } catch (Throwable t) {
+                    // ignore
+                }
+            }
+        }
+    }
+
+    /* 1.0.1: the module has talked to this MMI at least once (the "waiting for
+     * the module" window is shown only then, not before the first pairing). */
+    static final String MODULE_SEEN = Root.f("/mnt/persist/mibdash/module_seen");
+
+    private static volatile boolean seenCached;
+    private static long seenCheckedAt;
+
+    /* Cached: the file is looked at at most every 5 s (true stays true). */
+    static boolean moduleSeen() {
+        if (seenCached) {
+            return true;
+        }
+        long now = System.currentTimeMillis();
+        if (now - seenCheckedAt < 5000L && now >= seenCheckedAt) {
+            return false;
+        }
+        seenCheckedAt = now;
+        seenCached = new File(MODULE_SEEN).exists();
+        return seenCached;
+    }
+
+    private static void markModuleSeen() {
+        seenCached = true;
+        File f = new File(MODULE_SEEN);
+        if (f.exists()) {
+            return;
+        }
+        FileOutputStream out = null;
+        try {
+            out = new FileOutputStream(f);
+            out.write('1');
+        } catch (Throwable t) {
+            // only the waiting window depends on it
         } finally {
             if (out != null) {
                 try {
@@ -468,6 +578,24 @@ final class Obd implements Runnable {
     static int packets() {
         synchronized (L) {
             return packets;
+        }
+    }
+
+    /* 1.0.1-beta1a: when the last packet came (0: none yet). */
+    private static long lastPacketAt;
+
+    /* beta4a: the last packet said the engine ECU does not answer (ignition off). Guarded by L. */
+    private static boolean engineEcuOff;
+
+    static boolean engineEcuOff() {
+        synchronized (L) {
+            return engineEcuOff;
+        }
+    }
+
+    static long lastPacketAt() {
+        synchronized (L) {
+            return lastPacketAt;
         }
     }
 

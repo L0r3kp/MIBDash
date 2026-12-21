@@ -105,32 +105,57 @@ public final class NaviLabel implements InvocationHandler {
         }
     }
 
+    /* 1.0.1: the empty street name is drawn differently by different
+     * clusters. 4G8 920 933 F SW 0043 (author): 20 em spaces give the small
+     * box (variant A, mode 7). 4G8 920 935 A SW 0225 (a tester): em spaces are
+     * wider and the box stretches over the whole width - one plain space gives
+     * the small box (variant F, mode 2). GEM: navilabel.mode "7" or "2" sets
+     * the variant by hand; no file = automatic from kombi.txt (cluster part
+     * number / SW sent by the module). Unknown cluster: by SW version - 0200
+     * and newer like a tester's, older like the author's. */
     private static void readMode() {
-        // 1.0: the test variants (GEM 11-17 in the release candidates) are gone
-        mode = 7;
+        String s = Trip.readFile(MODE);
+        if (s != null) {
+            String v = s.trim();
+            if (v.equals("2")) {
+                mode = 2;
+                return;
+            }
+            if (v.equals("7")) {
+                mode = 7;
+                return;
+            }
+        }
+        mode = autoMode(Trip.readFile(Obd.KOMBI_FILE));
+    }
+
+    static int autoMode(String kombi) {
+        if (kombi == null) {
+            return 7;
+        }
+        String k = kombi.trim().toUpperCase();
+        int slash = k.indexOf('/');
+        String pn = slash < 0 ? k : k.substring(0, slash);
+        String sw = slash < 0 ? "" : k.substring(slash + 1);
+        if (pn.startsWith("4G8920935")) {
+            return 2;
+        }
+        if (pn.startsWith("4G8920933")) {
+            return 7;
+        }
+        int v = -1;
+        try {
+            v = Integer.parseInt(sw);
+        } catch (Throwable t) {
+            v = -1;
+        }
+        return v >= 200 ? 2 : 7;
     }
 
     /* Wraps the navigation's current DSIKOMONavInfo (again after a reconnect). */
     private static void install() throws Exception {
-        if (manager == null) {
-            Class nav = findNavigation();
-            if (nav == null) {
-                return;
-            }
-            Object n = nav.getMethod("getInstance", new Class[0]).invoke(null, new Object[0]);
-            if (n == null) {
-                log("navi label: navigation not started yet");
-                return;
-            }
-            manager = nav.getMethod("getDSIKOMOManager", new Class[0]).invoke(n, new Object[0]);
-            if (manager == null) {
-                log("navi label: navigation has no cockpit manager yet");
-                return;
-            }
-            field = manager.getClass().getDeclaredField("dsiKOMONavInfo");
-            field.setAccessible(true);
-            Menu.log(new StringBuffer("navi label: navigation found (").append(nav.getClassLoader() == null ? "boot" : "bundle")
-                    .append(" loader), field type ").append(field.getType().getName()).toString());
+        if (!locate()) {
+            return;
         }
         Object cur = field.get(manager);
         if (cur == null) {
@@ -138,6 +163,18 @@ public final class NaviLabel implements InvocationHandler {
             return;
         }
         if (cur == proxy) {
+            return;
+        }
+        // beta4b: another program (VehLog) may have wrapped our wrapper. Both
+        // re-wrapping every 3 s would grow the chain without end (each street
+        // name passing through thousands of wrappers). Our filter still works
+        // under theirs, so leave it.
+        if (proxy != null && chainHas(cur, proxy, 6)) {
+            if (!chainLogged) {
+                chainLogged = true;
+                Menu.log(new StringBuffer("navi label: our filter is under another wrapper (").append(cur.getClass().getName())
+                        .append(") - not wrapping again").toString());
+            }
             return;
         }
         Class ifc = field.getType();
@@ -152,6 +189,69 @@ public final class NaviLabel implements InvocationHandler {
             h.setHide(true);
         }
         Menu.log(again ? "navi label: navigation service reconnected - filter on again" : "navi label: filter on the navigation service");
+    }
+
+    /* beta4b: true when target is o or is reachable from o through the
+     * invocation handlers of reflection proxies (their fields), depth levels deep. */
+    private static boolean chainHas(Object o, Object target, int depth) {
+        if (o == target) {
+            return true;
+        }
+        if (o == null || depth <= 0) {
+            return false;
+        }
+        try {
+            if (!Proxy.isProxyClass(o.getClass())) {
+                return false;
+            }
+            Object h = Proxy.getInvocationHandler(o);
+            for (Class c = h.getClass(); c != null && c.getSuperclass() != null; c = c.getSuperclass()) {   // beta4d: no Object.class (a class literal is ldc class: invalid in a v46 class, J9 refused NaviLabel)
+                Field[] fs = c.getDeclaredFields();
+                for (int i = 0; i < fs.length; i++) {
+                    if (fs[i].getType().isPrimitive()) {
+                        continue;
+                    }
+                    if (java.lang.reflect.Modifier.isStatic(fs[i].getModifiers())) {
+                        continue;
+                    }
+                    fs[i].setAccessible(true);
+                    Object v = fs[i].get(h);
+                    if (v != null && v != o && chainHas(v, target, depth - 1)) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            // not readable: treat as not ours
+        }
+        return false;
+    }
+
+    private static boolean chainLogged;
+
+    /* Finds the navigation's DSIKOMOManager and its field once. */
+    private static boolean locate() throws Exception {
+        if (manager == null) {
+            Class nav = findNavigation();
+            if (nav == null) {
+                return false;
+            }
+            Object n = nav.getMethod("getInstance", new Class[0]).invoke(null, new Object[0]);
+            if (n == null) {
+                log("navi label: navigation not started yet");
+                return false;
+            }
+            manager = nav.getMethod("getDSIKOMOManager", new Class[0]).invoke(n, new Object[0]);
+            if (manager == null) {
+                log("navi label: navigation has no cockpit manager yet");
+                return false;
+            }
+            field = manager.getClass().getDeclaredField("dsiKOMONavInfo");
+            field.setAccessible(true);
+            Menu.log(new StringBuffer("navi label: navigation found (").append(nav.getClassLoader() == null ? "boot" : "bundle")
+                    .append(" loader), field type ").append(field.getType().getName()).toString());
+        }
+        return true;
     }
 
     /* The Navigation class: our loader first, then the loaders of services
@@ -289,6 +389,10 @@ public final class NaviLabel implements InvocationHandler {
             case 5: return fill(' ', 80);
             case 6: return fill('\u00A0', 40);
             case 7: return fill('\u2003', 20);
+            case 8: return fill('\u2003', 10);
+            case 9: return fill('\u2003', 5);
+            case 10: return fill('\u2003', 1);
+            case 11: return fill('\u2009', 20);
             default: return BLANK;
         }
     }
