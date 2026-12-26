@@ -148,132 +148,139 @@ public final class Probe implements Runnable {
         }
     }
 
-    public static void launch(IFrameworkAccess framework) {
-        forgiveShortRuns();
-        synchronized (LOCK) {
+
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    public static void launch(IFrameworkAccess iFrameworkAccess) {
+        Probe.forgiveShortRuns();
+        Ext.load();
+        Object object = LOCK;
+        synchronized (object) {
             if (instance != null) {
-                status("launch: already running");
+                Probe.status("launch: already running");
                 return;
             }
-            instance = new Probe(framework);
+            instance = new Probe(iFrameworkAccess);
         }
-        Thread t = new Thread(instance, "ClusterMapProbe");
-        t.setDaemon(true);
-        // normal priority: the menu's pictures must keep time while the HMI is busy
-        t.setPriority(Thread.NORM_PRIORITY);
-        t.start();
-        status(framework == null ? "launched (framework is null)" : "launched");
+        object = new Thread((Runnable)instance, "ClusterMapProbe");
+        ((Thread)object).setDaemon(true);
+        ((Thread)object).setPriority(5);
+        ((Thread)object).start();
+        Probe.status(iFrameworkAccess == null ? "launched (framework is null)" : "launched");
     }
-
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
     public static void shutdown() {
-        Probe p;
-        synchronized (LOCK) {
-            p = instance;
+        Probe probe;
+        Object object = LOCK;
+        synchronized (object) {
+            probe = instance;
             instance = null;
         }
         Menu.shutdown();
         try {
             Vu.shutdown();
-        } catch (Throwable t) {
-            // ignore
+        }
+        catch (Throwable throwable) {
+            // empty catch block
         }
         try {
             Obd.shutdown();
-        } catch (Throwable t) {
-            // ignore
         }
-        if (p != null) {
-            p.stopped = true;
-            p.stopRecording("bundle stopped");
+        catch (Throwable throwable) {
+            // empty catch block
+        }
+        if (probe != null) {
+            probe.stopped = true;
+            probe.stopRecording("bundle stopped");
         }
     }
 
-    /* ---------------------------------------------------------------- loop */
-
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
     public void run() {
         try {
-            framework.getHMIService().getEventDispatcherAdmin().addEventFilter(filter);
-            status("thread running, filter attached; menu waits for /tmp/mibdash.enable");
-            Bt.init(framework, framework.getHMIService());
-        } catch (Throwable t) {
-            status("addEventFilter failed, probe stops", t);
+            this.framework.getHMIService().getEventDispatcherAdmin().addEventFilter(this.filter);
+            Probe.status("thread running, filter attached; menu waits for /tmp/mibdash.enable");
+            Bt.init(this.framework, this.framework.getHMIService());
+        }
+        catch (Throwable throwable) {
+            Probe.status("addEventFilter failed, probe stops", throwable);
             return;
         }
-        long lastTick = 0;
-        long started = System.currentTimeMillis();
-        boolean confirmed = false;
-        boolean vuStarted = false;
-        while (!stopped) {
-            synchronized (Menu.M) {
+        long l = 0L;
+        long l2 = System.currentTimeMillis();
+        boolean bl = false;
+        boolean bl2 = false;
+        while (!this.stopped) {
+            Object object = Menu.M;
+            synchronized (object) {
                 try {
                     Menu.M.wait(Menu.nextWakeMs());
-                } catch (InterruptedException e) {
-                    // keep going until stopped
+                }
+                catch (InterruptedException interruptedException) {
+                    // empty catch block
                 }
             }
-            if (stopped) {
-                break;
-            }
+            if (this.stopped) break;
             try {
                 Menu.service();
-            } catch (Throwable t) {
-                status("menu error", t);
+            }
+            catch (Throwable throwable) {
+                Probe.status("menu error", throwable);
             }
             try {
-                Bt.service(System.currentTimeMillis());   // P6e test: BT track change
-                EspOta.service();                           // MIBDash: ESP32 update from the SD card
-                EspLog.service();                           // beta2: ESP log for "Save logs"
-            } catch (Throwable t) {
-                status("bt error", t);
+                Bt.service(System.currentTimeMillis());
+                EspOta.service();
+                EspLog.service();
             }
-            // beta3: VU meter stage 1 (read only, GEM switch). Its own try: on
-            // the car its class failed to load and the error went to probe.log
-            // four times a second; now the first failure switches it off.
-            // the ESP32 receiver starts right after launch (rc11; P4e had 30 s,
-            // before that 2 minutes at the boot confirmation). It only listens
-            // on UDP and retries the port quietly, so it does not need the
-            // confirmation; the boot guard stays.
-            long up = System.currentTimeMillis() - started;
-            if (confirmed || up >= OBD_DELAY_MS || up < 0 || new File(Menu.ENABLE).exists()) {
+            catch (Throwable throwable) {
+                Probe.status("bt error", throwable);
+            }
+            long l3 = System.currentTimeMillis() - l2;
+            if (bl || l3 >= 0L || l3 < 0L || new File(Menu.ENABLE).exists()) {
                 try {
                     Obd.service();
-                } catch (Throwable t) {
-                    status("obd error", t);
+                }
+                catch (Throwable throwable) {
+                    Probe.status("obd error", throwable);
                 }
             }
-            long now = System.currentTimeMillis();
-            if (!confirmed && (now - started >= CONFIRM_MS || now < started)) {
-                confirmed = true;
-                confirmBoot();
+            long l4 = System.currentTimeMillis();
+            if (!(bl || l4 - l2 < 10000L && l4 >= l2)) {
+                bl = true;
+                Probe.confirmBoot();
+                Ext.bootConfirmed();
             }
-            // VU thread keeps its old start time (30 s up): only the boot
-            // confirmation moved to 10 s in 1.0 (12.12).
-            if (!vuStarted && (now - started >= VU_START_MS || now < started)) {
-                vuStarted = true;
-                // beta4a: VU spectrum thread (idle unless switched on in GEM)
+            if (!(bl2 || l4 - l2 < 30000L && l4 >= l2)) {
+                bl2 = true;
                 try {
                     Vu.start();
-                } catch (Throwable t) {
-                    status("vu start failed", t);
+                }
+                catch (Throwable throwable) {
+                    Probe.status("vu start failed", throwable);
                 }
             }
-            if (now - lastTick < 1000L && now >= lastTick) {
-                continue;
-            }
-            lastTick = now;
+            if (l4 - l < 1000L && l4 >= l) continue;
+            l = l4;
             try {
-                tick();
-            } catch (Throwable t) {
-                status("tick error", t);
-                stopRecording("tick error");
+                this.tick();
+            }
+            catch (Throwable throwable) {
+                Probe.status("tick error", throwable);
+                this.stopRecording("tick error");
             }
         }
         try {
-            framework.getHMIService().getEventDispatcherAdmin().removeEventFilter(filter);
-        } catch (Throwable t) {
-            status("removeEventFilter failed", t);
+            this.framework.getHMIService().getEventDispatcherAdmin().removeEventFilter(this.filter);
         }
-        status("thread ended");
+        catch (Throwable throwable) {
+            Probe.status("removeEventFilter failed", throwable);
+        }
+        Probe.status("thread ended");
     }
 
     private void tick() {

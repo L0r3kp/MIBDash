@@ -17,6 +17,7 @@ final class Car {
     private static long stamp = -1;
     private static boolean manual;
     private static boolean petrol;
+    private static boolean dpfRemoved;
     private static String engine = "auto";
 
     private Car() {
@@ -37,6 +38,8 @@ final class Car {
         String text = Trip.readFile(FILE);
         manual = has(text, "gearbox=manual");
         petrol = has(text, "fuel=petrol");
+        // 1.0.2: "dpf=removed" set in GEM - only the DPF page is hidden
+        dpfRemoved = has(text, "dpf=removed");
         // rc17: engine chosen in GEM; "auto" (not set) = the ESP32 recognises it
         engine = has(text, "engine=30bitdi") ? "30bitdi" : has(text, "engine=30tdi") ? "30tdi"
                 : has(text, "engine=20tdi") ? "20tdi" : "auto";
@@ -66,5 +69,11 @@ final class Car {
     static boolean petrol() {
         load();
         return petrol;
+    }
+
+    /* 1.0.2: DPF removed (GEM > MIBDash_auto > 10): no DPF page in the cluster menu. */
+    static boolean dpfRemoved() {
+        load();
+        return dpfRemoved;
     }
 }

@@ -2,619 +2,609 @@ package local.mibdash;
 
 import java.io.BufferedReader;
 import java.io.FileInputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 
-/*
- * Fault codes read by the ESP32 (P5): the state of each module, the codes,
- * and the clearing. The ESP32 does the diagnostics; this class only keeps
- * what it reports ("DTC1 ..." packets, see Obd) and sends it the commands
- * ("DTC READ", "DTC CLEAR").
- *
- * Modules (as in the ESP32): 0 engine, 1 transmission, 2 ABS, 3 airbags,
- * 4 gateway. A code is 3 bytes: 2 bytes SAE code (P/C/B/U) + failure type.
- *
- * P6i: VAG modules report codes in their own format (19 01 -> format 1):
- * the 3 bytes are the VAG fault number VCDS shows ("28490"), not an SAE
- * code. For the engine and gearbox the ESP32 also reads OBD modes 03/07,
- * which give the SAE P-codes; they are listed after the UDS entries.
- *
- * Descriptions: /mnt/persist/mibdash/dtc.txt, lines "P0401;Polish;English".
- *
- * Java 1.2 class library and language only (the unit's J9).
- */
 final class Dtc {
     static final int MODULES = 5;
     static final int MAX = 24;
     static final String TEXTS = Root.f("/mnt/persist/mibdash/dtc.txt");
-
-    /* Module states. */
     static final int UNKNOWN = 0;
     static final int OK = 1;
     static final int NO_RESPONSE = 2;
     static final int ERROR = 3;
     static final int READING = 4;
-
-    /* Clearing result. */
     static final int CLR_NONE = 0;
     static final int CLR_RUNNING = 1;
     static final int CLR_OK = 2;
     static final int CLR_BLOCKED = 3;
     static final int CLR_PARTIAL = 4;
     static final int CLR_COND = 5;
-
-    /* Kind of an entry (P6i). */
     static final int K_SAE = 0;
     static final int K_VAG = 1;
     static final int K_OBD3 = 2;
     static final int K_OBD7 = 3;
-
     private static final Object D = new Object();
-    /* Guarded by D. */
-    private static final int[] state = new int[MODULES];
-    private static final int[] count = new int[MODULES];
-    private static final int[][] code = new int[MODULES][MAX];
-    private static final int[][] status = new int[MODULES][MAX];
-    private static final int[][] kind = new int[MODULES][MAX];
-    private static final int[] fmt = new int[MODULES];
+    private static final int[] state = new int[5];
+    private static final int[] count = new int[5];
+    private static final int[][] code = new int[5][24];
+    private static final int[][] status = new int[5][24];
+    private static final int[][] kind = new int[5][24];
+    private static final int[] fmt = new int[5];
     private static boolean reading;
     private static boolean everRead;
-    private static int clear = CLR_NONE;
-    /* beta3a: modules whose clearing failed (bit per module). */
+    private static int clear;
     private static int clearFail;
     private static int version;
     private static long askedAt;
-
-    /* Descriptions, loaded once: sorted keys (16-bit SAE code), texts. */
     private static int[] descKey;
     private static String[][] descText;
+    private static int clearOnly;
+    private static final int[] FTB;
+    private static final String[][] FTB_TEXT;
 
     private Dtc() {
     }
 
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
     static int version() {
-        synchronized (D) {
+        Object object = D;
+        synchronized (object) {
             return version;
         }
     }
 
-    /* ------------------------------------------------------- commands */
-
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
     static void read() {
-        synchronized (D) {
-            if (reading || clear == CLR_RUNNING) {
+        Object object = D;
+        synchronized (object) {
+            if (reading || clear == 1) {
                 return;
             }
             reading = true;
             askedAt = System.currentTimeMillis();
-            for (int i = 0; i < MODULES; i++) {
-                state[i] = READING;
+            for (int i = 0; i < 5; ++i) {
+                Dtc.state[i] = 4;
             }
-            version++;
+            ++version;
         }
         if (!Obd.sendToEsp("DTC READ")) {
-            failed();
+            Dtc.failed();
         }
     }
 
-    static void clearAll() {
-        synchronized (D) {
-            if (reading || clear == CLR_RUNNING) {
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    static void clearModule(int n) {
+        Object object = D;
+        synchronized (object) {
+            if (reading || clear == 1 || n < 0 || n >= 5) {
                 return;
             }
-            clear = CLR_RUNNING;
+            clear = 1;
+            clearOnly = n;
             askedAt = System.currentTimeMillis();
-            version++;
+            ++version;
+        }
+        if (!Obd.sendToEsp("DTC CLEAR ".concat(String.valueOf(n)))) {
+            Dtc.failed();
+        }
+    }
+
+    static boolean oneModuleClear() {
+        String string = Obd.espVersion();
+        if (string == null) {
+            return false;
+        }
+        if (string.startsWith("1.0.2-beta")) {
+            int n = 0;
+            for (int i = 10; i < string.length() && string.charAt(i) >= '0' && string.charAt(i) <= '9'; ++i) {
+                n = n * 10 + (string.charAt(i) - 48);
+            }
+            return n >= 12;
+        }
+        return !string.equals("1.0") && !string.startsWith("1.0.0") && !string.startsWith("1.0.1") && !string.startsWith("1.0-");
+    }
+
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    static int clearOnly() {
+        Object object = D;
+        synchronized (object) {
+            return clearOnly;
+        }
+    }
+
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    static void clearAll() {
+        Object object = D;
+        synchronized (object) {
+            clearOnly = -1;
+            if (reading || clear == 1) {
+                return;
+            }
+            clear = 1;
+            askedAt = System.currentTimeMillis();
+            ++version;
         }
         if (!Obd.sendToEsp("DTC CLEAR")) {
-            failed();
+            Dtc.failed();
         }
     }
 
-    /* The command could not be sent: end the job at once. */
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
     private static void failed() {
-        synchronized (D) {
-            askedAt = 0;
+        Object object = D;
+        synchronized (object) {
+            askedAt = 0L;
         }
-        service(System.currentTimeMillis());
+        Dtc.service(System.currentTimeMillis());
     }
 
-    /* Called often (probe thread): a job the ESP32 never answered ends. */
-    static void service(long now) {
-        synchronized (D) {
-            if ((reading || clear == CLR_RUNNING) && now - askedAt > 30000L) {
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    static void service(long l) {
+        Object object = D;
+        synchronized (object) {
+            if ((reading || clear == 1) && l - askedAt > 30000L) {
                 if (reading) {
-                    for (int i = 0; i < MODULES; i++) {
-                        if (state[i] == READING) {
-                            state[i] = NO_RESPONSE;
-                        }
+                    for (int i = 0; i < 5; ++i) {
+                        if (state[i] != 4) continue;
+                        Dtc.state[i] = 2;
                     }
                 }
                 reading = false;
-                if (clear == CLR_RUNNING) {
-                    clear = CLR_PARTIAL;
+                if (clear == 1) {
+                    clear = 4;
                 }
-                version++;
+                ++version;
             }
         }
     }
 
-    /* ------------------------------------------------- packets from ESP */
-
-    /* One "DTC1 ..." line. */
-    static void parse(String text) {
-        int m = -1;
-        int c = -1;
-        String st = null;
-        String d = null;
-        String done = null;
-        String busy = null;
-        String o3 = null;
-        String o7 = null;
-        int f = -1;
-        int i = 0;
-        int len = text.length();
-        while (i < len) {
-            while (i < len && text.charAt(i) <= ' ') {
-                i++;
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    static void parse(String string) {
+        int n = -1;
+        int n2 = -1;
+        String string2 = null;
+        String string3 = null;
+        String string4 = null;
+        String string5 = null;
+        String string6 = null;
+        String string7 = null;
+        int n3 = -1;
+        int n4 = 0;
+        int n5 = string.length();
+        while (n4 < n5) {
+            String string8;
+            int n6;
+            while (n4 < n5 && string.charAt(n4) <= ' ') {
+                ++n4;
             }
-            int start = i;
-            while (i < len && text.charAt(i) > ' ') {
-                i++;
+            int n7 = n4;
+            while (n4 < n5 && string.charAt(n4) > ' ') {
+                ++n4;
             }
-            if (i == start) {
+            if (n4 == n7 || (n6 = (string8 = string.substring(n7, n4)).indexOf(61)) <= 0) continue;
+            String string9 = string8.substring(0, n6);
+            String string10 = string8.substring(n6 + 1);
+            if (string9.equals("m")) {
+                n = Dtc.toInt(string10);
                 continue;
             }
-            String tok = text.substring(start, i);
-            int eq = tok.indexOf('=');
-            if (eq <= 0) {
+            if (string9.equals("c")) {
+                n2 = Dtc.toInt(string10);
                 continue;
             }
-            String k = tok.substring(0, eq);
-            String v = tok.substring(eq + 1);
-            if (k.equals("m")) {
-                m = toInt(v);
-            } else if (k.equals("c")) {
-                c = toInt(v);
-            } else if (k.equals("st")) {
-                st = v;
-            } else if (k.equals("d")) {
-                d = v;
-            } else if (k.equals("done")) {
-                done = v;
-            } else if (k.equals("busy")) {
-                busy = v;
-            } else if (k.equals("f")) {
-                f = toInt(v);
-            } else if (k.equals("o3")) {
-                o3 = v;
-            } else if (k.equals("o7")) {
-                o7 = v;
+            if (string9.equals("st")) {
+                string2 = string10;
+                continue;
             }
+            if (string9.equals("d")) {
+                string3 = string10;
+                continue;
+            }
+            if (string9.equals("done")) {
+                string4 = string10;
+                continue;
+            }
+            if (string9.equals("busy")) {
+                string5 = string10;
+                continue;
+            }
+            if (string9.equals("f")) {
+                n3 = Dtc.toInt(string10);
+                continue;
+            }
+            if (string9.equals("o3")) {
+                string6 = string10;
+                continue;
+            }
+            if (!string9.equals("o7")) continue;
+            string7 = string10;
         }
-        synchronized (D) {
-            if (busy != null) {
-                if (busy.equals("read")) {
+        Object object = D;
+        synchronized (object) {
+            if (string5 != null) {
+                if (string5.equals("read")) {
                     reading = true;
-                    for (int j = 0; j < MODULES; j++) {
-                        state[j] = READING;
+                    for (int i = 0; i < 5; ++i) {
+                        Dtc.state[i] = 4;
                     }
-                } else if (busy.equals("clear")) {
-                    clear = CLR_RUNNING;
+                } else if (string5.equals("clear")) {
+                    clear = 1;
                     clearFail = 0;
                 }
                 askedAt = System.currentTimeMillis();
             }
-            if (c >= 0 && c < MODULES && st != null && !st.equals("ok")) {
-                clearFail |= 1 << c;
+            if (n2 >= 0 && n2 < 5 && string2 != null && !string2.equals("ok")) {
+                clearFail |= 1 << n2;
             }
-            if (m >= 0 && m < MODULES && st != null) {
-                count[m] = 0;
-                if (st.equals("ok")) {
-                    state[m] = OK;
-                    fmt[m] = f;
-                    if (d != null) {
-                        parseCodes(m, d, f == 0 ? K_SAE : K_VAG);   // P6j: VAG answers 19 01 with NRC 12 (f=-1) - numbers
+            if (n >= 0 && n < 5 && string2 != null) {
+                Dtc.count[n] = 0;
+                if (string2.equals("ok")) {
+                    Dtc.state[n] = 1;
+                    Dtc.fmt[n] = n3;
+                    if (string3 != null) {
+                        Dtc.parseCodes(n, string3, n3 == 0 ? 0 : 1);
                     }
-                } else if (st.equals("nr")) {
-                    state[m] = NO_RESPONSE;
                 } else {
-                    state[m] = ERROR;
+                    Dtc.state[n] = string2.equals("nr") ? 2 : 3;
                 }
             }
-            if (m >= 0 && m < MODULES && st == null) {
-                if (o3 != null) {
-                    addObd(m, o3, K_OBD3);
+            if (n >= 0 && n < 5 && string2 == null) {
+                if (string6 != null) {
+                    Dtc.addObd(n, string6, 2);
                 }
-                if (o7 != null) {
-                    addObd(m, o7, K_OBD7);
+                if (string7 != null) {
+                    Dtc.addObd(n, string7, 3);
                 }
             }
-            if (done != null) {
-                if (done.equals("read")) {
+            if (string4 != null) {
+                if (string4.equals("read")) {
                     reading = false;
                     everRead = true;
-                } else if (done.equals("clear")) {
-                    if (st != null && st.equals("ok")) {
-                        clear = CLR_OK;
-                    } else if (st != null && st.equals("blocked")) {
-                        clear = CLR_BLOCKED;
-                    } else if (st != null && st.equals("cond")) {
-                        clear = CLR_COND;
-                    } else if (Car.manual() && clearFail == 2) {
-                        // beta3a: manual gearbox - no gearbox module, its "fail" does not count
-                        clear = CLR_OK;
-                    } else {
-                        clear = CLR_PARTIAL;
-                    }
+                } else if (string4.equals("clear")) {
+                    clear = string2 != null && string2.equals("ok") ? 2 : (string2 != null && string2.equals("blocked") ? 3 : (string2 != null && string2.equals("cond") ? 5 : (Car.manual() && clearFail == 2 && clearOnly < 0 ? 2 : 4)));
                 }
             }
-            version++;
+            ++version;
         }
     }
 
-    /* "040100:2F,200200:28"; caller holds D. */
-    private static void parseCodes(int m, String d, int k) {
-        int n = 0;
-        int i = 0;
-        while (i < d.length() && n < MAX) {
-            int end = d.indexOf(',', i);
-            if (end < 0) {
-                end = d.length();
+    private static void parseCodes(int n, String string, int n2) {
+        int n3 = 0;
+        int n4 = 0;
+        while (n4 < string.length() && n3 < 24) {
+            int n5 = string.indexOf(44, n4);
+            if (n5 < 0) {
+                n5 = string.length();
             }
-            String one = d.substring(i, end);
-            i = end + 1;
-            int colon = one.indexOf(':');
-            if (colon != 6) {
-                continue;
-            }
+            String string2 = string.substring(n4, n5);
+            n4 = n5 + 1;
+            int n6 = string2.indexOf(58);
+            if (n6 != 6) continue;
             try {
-                code[m][n] = Integer.parseInt(one.substring(0, 6), 16);
-                status[m][n] = Integer.parseInt(one.substring(7), 16);
-                kind[m][n] = k;
-                n++;
-            } catch (NumberFormatException e) {
-                // skip it
+                Dtc.code[n][n3] = Integer.parseInt(string2.substring(0, 6), 16);
+                Dtc.status[n][n3] = Integer.parseInt(string2.substring(7), 16);
+                Dtc.kind[n][n3] = n2;
+                ++n3;
             }
+            catch (NumberFormatException numberFormatException) {}
         }
-        count[m] = n;
+        Dtc.count[n] = n3;
     }
 
-    /* P6i: "20E9,204B" from OBD mode 03 (stored) or 07 (pending), appended
-     * after the UDS entries; a code already listed (SAE format, or 03 before 07)
-     * is not repeated. Caller holds D. */
-    private static void addObd(int m, String list, int k) {
-        int i = 0;
-        while (i < list.length() && count[m] < MAX) {
-            int end = list.indexOf(',', i);
-            if (end < 0) {
-                end = list.length();
+    private static void addObd(int n, String string, int n2) {
+        int n3 = 0;
+        while (n3 < string.length() && count[n] < 24) {
+            int n4;
+            int n5;
+            int n6 = string.indexOf(44, n3);
+            if (n6 < 0) {
+                n6 = string.length();
             }
-            String one = list.substring(i, end);
-            i = end + 1;
-            if (one.length() != 4) {
-                continue;
-            }
-            int c;
+            String string2 = string.substring(n3, n6);
+            n3 = n6 + 1;
+            if (string2.length() != 4) continue;
             try {
-                c = Integer.parseInt(one, 16) << 8;
-            } catch (NumberFormatException e) {
+                n5 = Integer.parseInt(string2, 16) << 8;
+            }
+            catch (NumberFormatException numberFormatException) {
                 continue;
             }
-            boolean dup = false;
-            for (int j = 0; j < count[m]; j++) {
-                if (kind[m][j] != K_VAG && (code[m][j] >> 8) == (c >> 8)) {
-                    dup = true;
-                    break;
-                }
+            boolean bl = false;
+            for (n4 = 0; n4 < count[n]; ++n4) {
+                if (kind[n][n4] == 1 || code[n][n4] >> 8 != n5 >> 8) continue;
+                bl = true;
+                break;
             }
-            if (dup) {
-                continue;
-            }
-            int n = count[m];
-            code[m][n] = c;
-            status[m][n] = k == K_OBD3 ? 0x08 : 0x04;
-            kind[m][n] = k;
-            count[m] = n + 1;
+            if (bl) continue;
+            n4 = count[n];
+            Dtc.code[n][n4] = n5;
+            Dtc.status[n][n4] = n2 == 2 ? 8 : 4;
+            Dtc.kind[n][n4] = n2;
+            Dtc.count[n] = n4 + 1;
         }
     }
 
-    private static int toInt(String v) {
+    private static int toInt(String string) {
         try {
-            return Integer.parseInt(v);
-        } catch (NumberFormatException e) {
+            return Integer.parseInt(string);
+        }
+        catch (NumberFormatException numberFormatException) {
             return -1;
         }
     }
 
-    /* ------------------------------------------------------- for Screen */
-
-    static int state(int m) {
-        synchronized (D) {
-            return state[m];
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    static int state(int n) {
+        Object object = D;
+        synchronized (object) {
+            return state[n];
         }
     }
 
-    static int count(int m) {
-        synchronized (D) {
-            return count[m];
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    static int count(int n) {
+        Object object = D;
+        synchronized (object) {
+            return count[n];
         }
     }
 
-    static int code(int m, int k) {
-        synchronized (D) {
-            return k < count[m] ? code[m][k] : 0;
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    static int code(int n, int n2) {
+        Object object = D;
+        synchronized (object) {
+            return n2 < count[n] ? code[n][n2] : 0;
         }
     }
 
-    static int status(int m, int k) {
-        synchronized (D) {
-            return k < count[m] ? status[m][k] : 0;
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    static int status(int n, int n2) {
+        Object object = D;
+        synchronized (object) {
+            return n2 < count[n] ? status[n][n2] : 0;
         }
     }
 
-    static int kind(int m, int k) {
-        synchronized (D) {
-            return k < count[m] ? kind[m][k] : K_SAE;
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    static int kind(int n, int n2) {
+        Object object = D;
+        synchronized (object) {
+            return n2 < count[n] ? kind[n][n2] : 0;
         }
     }
 
-    /* What the list shows: "P0401" or, for a VAG number, "28490" (as VCDS). */
-    static String label(int m, int k) {
-        int c = code(m, k);
-        if (kind(m, k) == K_VAG) {
-            return String.valueOf(c & 0xffffff);
+    static String label(int n, int n2) {
+        int n3 = Dtc.code(n, n2);
+        if (Dtc.kind(n, n2) == 1) {
+            return String.valueOf(n3 & 0xFFFFFF);
         }
-        return name(c);
+        return Dtc.name(n3);
     }
 
-    /* Description, or null (none for VAG numbers). */
-    static String describeAt(int m, int k, int lang) {
-        if (kind(m, k) == K_VAG) {
+    static String describeAt(int n, int n2, int n3) {
+        if (Dtc.kind(n, n2) == 1) {
             return null;
         }
-        return describe(code(m, k), lang);
+        return Dtc.describe(Dtc.code(n, n2), n3);
     }
 
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
     static boolean reading() {
-        synchronized (D) {
+        Object object = D;
+        synchronized (object) {
             return reading;
         }
     }
 
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
     static boolean everRead() {
-        synchronized (D) {
+        Object object = D;
+        synchronized (object) {
             return everRead;
         }
     }
 
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
     static int clearState() {
-        synchronized (D) {
+        Object object = D;
+        synchronized (object) {
             return clear;
         }
     }
 
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
     static void clearSeen() {
-        synchronized (D) {
-            if (clear != CLR_RUNNING) {
-                clear = CLR_NONE;
-                version++;
+        Object object = D;
+        synchronized (object) {
+            if (clear != 1) {
+                clear = 0;
+                ++version;
             }
         }
     }
 
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
     static int total() {
-        synchronized (D) {
-            int t = 0;
-            for (int i = 0; i < MODULES; i++) {
-                if (i == 1 && Car.manual()) {
-                    continue;   // beta3a: manual gearbox, no gearbox module
-                }
-                t += count[i];
+        Object object = D;
+        synchronized (object) {
+            int n = 0;
+            for (int i = 0; i < 5; ++i) {
+                if (i == 1 && Car.manual()) continue;
+                n += count[i];
             }
-            return t;
+            return n;
         }
     }
 
-    /* "P0401" from the first two bytes. */
-    static String name(int c) {
-        int hi = (c >> 16) & 0xff;
-        int lo = (c >> 8) & 0xff;
-        char[] letters = {'P', 'C', 'B', 'U'};
-        StringBuffer b = new StringBuffer(5);
-        b.append(letters[hi >> 6]);
-        b.append((char) ('0' + ((hi >> 4) & 3)));
-        b.append(hex(hi & 15));
-        b.append(hex(lo >> 4));
-        b.append(hex(lo & 15));
-        return b.toString();
+    static String name(int n) {
+        int n2 = n >> 16 & 0xFF;
+        int n3 = n >> 8 & 0xFF;
+        char[] cArray = new char[]{'P', 'C', 'B', 'U'};
+        StringBuffer stringBuffer = new StringBuffer(5);
+        stringBuffer.append(cArray[n2 >> 6]);
+        stringBuffer.append((char)(48 + (n2 >> 4 & 3)));
+        stringBuffer.append(Dtc.hex(n2 & 0xF));
+        stringBuffer.append(Dtc.hex(n3 >> 4));
+        stringBuffer.append(Dtc.hex(n3 & 0xF));
+        return stringBuffer.toString();
     }
 
-    /* Failure type byte as two hex digits ("00"). */
-    static String ftbHex(int c) {
-        StringBuffer b = new StringBuffer(2);
-        b.append(hex((c >> 4) & 15)).append(hex(c & 15));
-        return b.toString();
+    static String ftbHex(int n) {
+        StringBuffer stringBuffer = new StringBuffer(2);
+        stringBuffer.append(Dtc.hex(n >> 4 & 0xF)).append(Dtc.hex(n & 0xF));
+        return stringBuffer.toString();
     }
 
-    private static char hex(int v) {
-        return (char) (v < 10 ? '0' + v : 'A' + v - 10);
+    private static char hex(int n) {
+        return (char)(n < 10 ? 48 + n : 65 + n - 10);
     }
 
-    /* Description of the SAE code in the language (0 Polish, 1 English), or null. */
-    static String describe(int c, int lang) {
-        loadTexts();
-        int key = (c >> 8) & 0xffff;
-        int lo = 0;
-        int hi = descKey.length - 1;
-        while (lo <= hi) {
-            int mid = (lo + hi) >>> 1;
-            if (descKey[mid] < key) {
-                lo = mid + 1;
-            } else if (descKey[mid] > key) {
-                hi = mid - 1;
-            } else {
-                String[] t = descText[mid];
-                return lang < t.length && t[lang].length() > 0 ? t[lang] : t[0];
+    static String describe(int n, int n2) {
+        Dtc.loadTexts();
+        int n3 = n >> 8 & 0xFFFF;
+        int n4 = 0;
+        int n5 = descKey.length - 1;
+        while (n4 <= n5) {
+            int n6 = n4 + n5 >>> 1;
+            if (descKey[n6] < n3) {
+                n4 = n6 + 1;
+                continue;
             }
+            if (descKey[n6] > n3) {
+                n5 = n6 - 1;
+                continue;
+            }
+            String[] stringArray = descText[n6];
+            return n2 < stringArray.length && stringArray[n2].length() > 0 ? stringArray[n2] : stringArray[0];
         }
         return null;
     }
 
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
     private static synchronized void loadTexts() {
         if (descKey != null) {
             return;
         }
-        int[] keys = new int[0];
-        String[][] texts = new String[0][];
-        BufferedReader in = null;
+        int[] nArray = new int[]{};
+        String[][] stringArrayArray = new String[][]{};
+        BufferedReader bufferedReader = null;
         try {
-            in = new BufferedReader(new InputStreamReader(new FileInputStream(TEXTS), "UTF8"));
+            String string;
+            bufferedReader = new BufferedReader(new InputStreamReader((InputStream)new FileInputStream(TEXTS), "UTF8"));
             int n = 0;
-            keys = new int[512];
-            texts = new String[512][];
-            String line;
-            while ((line = in.readLine()) != null && n < keys.length) {
-                if (line.length() < 7 || line.charAt(0) == '#') {
-                    continue;
+            nArray = new int[512];
+            stringArrayArray = new String[512][];
+            while ((string = bufferedReader.readLine()) != null && n < nArray.length) {
+                int n2;
+                int n3;
+                if (string.length() < 7 || string.charAt(0) == '#' || (n3 = string.indexOf(59)) != 5 || (n2 = Dtc.key(string.substring(0, 5))) < 0) continue;
+                int n4 = string.indexOf(59, n3 + 1);
+                String string2 = n4 < 0 ? string.substring(n3 + 1) : string.substring(n3 + 1, n4);
+                String string3 = n4 < 0 ? "" : string.substring(n4 + 1);
+                int i;
+                for (i = n; i > 0 && nArray[i - 1] > n2; --i) {
+                    nArray[i] = nArray[i - 1];
+                    stringArrayArray[i] = stringArrayArray[i - 1];
                 }
-                int a = line.indexOf(';');
-                if (a != 5) {
-                    continue;
-                }
-                int k = key(line.substring(0, 5));
-                if (k < 0) {
-                    continue;
-                }
-                int b = line.indexOf(';', a + 1);
-                String pl = b < 0 ? line.substring(a + 1) : line.substring(a + 1, b);
-                String en = b < 0 ? "" : line.substring(b + 1);
-                // insertion keeps the keys sorted
-                int at = n;
-                while (at > 0 && keys[at - 1] > k) {
-                    keys[at] = keys[at - 1];
-                    texts[at] = texts[at - 1];
-                    at--;
-                }
-                keys[at] = k;
-                texts[at] = new String[] {pl.trim(), en.trim()};
-                n++;
+                nArray[i] = n2;
+                stringArrayArray[i] = new String[]{string2.trim(), string3.trim()};
+                ++n;
             }
-            int[] k2 = new int[n];
-            String[][] t2 = new String[n][];
-            System.arraycopy(keys, 0, k2, 0, n);
-            System.arraycopy(texts, 0, t2, 0, n);
-            keys = k2;
-            texts = t2;
-        } catch (Throwable t) {
-            keys = new int[0];
-            texts = new String[0][];
-        } finally {
-            if (in != null) {
+            int[] nArray2 = new int[n];
+            String[][] stringArrayArray2 = new String[n][];
+            System.arraycopy(nArray, 0, nArray2, 0, n);
+            System.arraycopy(stringArrayArray, 0, stringArrayArray2, 0, n);
+            nArray = nArray2;
+            stringArrayArray = stringArrayArray2;
+        }
+        catch (Throwable throwable) {
+            nArray = new int[]{};
+            stringArrayArray = new String[][]{};
+        }
+        finally {
+            if (bufferedReader != null) {
                 try {
-                    in.close();
-                } catch (Throwable t) {
-                    // ignore
+                    bufferedReader.close();
                 }
+                catch (Throwable throwable) {}
             }
         }
-        descText = texts;
-        descKey = keys;
+        descText = stringArrayArray;
+        descKey = nArray;
     }
 
-    /* "P0401" -> 0x0401 (16-bit SAE form), -1 if not a code. */
-    private static int key(String s) {
-        String letters = "PCBU";
-        int l = letters.indexOf(s.charAt(0));
-        if (l < 0) {
+    private static int key(String string) {
+        String string2 = "PCBU";
+        int n = string2.indexOf(string.charAt(0));
+        if (n < 0) {
             return -1;
         }
         try {
-            int d = s.charAt(1) - '0';
-            int rest = Integer.parseInt(s.substring(2), 16);
-            if (d < 0 || d > 3) {
+            int n2 = string.charAt(1) - 48;
+            int n3 = Integer.parseInt(string.substring(2), 16);
+            if (n2 < 0 || n2 > 3) {
                 return -1;
             }
-            return (l << 14) | (d << 12) | rest;
-        } catch (NumberFormatException e) {
+            return n << 14 | n2 << 12 | n3;
+        }
+        catch (NumberFormatException numberFormatException) {
             return -1;
         }
     }
 
-    /* Failure type texts (ISO 15031-6 / SAE J2012), [lang][]. */
-    private static final int[] FTB = {
-        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09,
-        0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1F,
-        0x21, 0x22, 0x23, 0x24, 0x26, 0x27, 0x28, 0x29, 0x2F, 0x31,
-        0x41, 0x42, 0x44, 0x45, 0x46, 0x47, 0x49, 0x4B, 0x51, 0x54, 0x55,
-        0x61, 0x62, 0x63, 0x64, 0x68,
-        0x71, 0x72, 0x73, 0x74, 0x77, 0x78, 0x79, 0x7A, 0x7B,
-        0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88,
-        0x92, 0x93, 0x94, 0x96, 0x97, 0x98,
-    };
-    private static final String[][] FTB_TEXT = {
-        {
-            "brak dodatkowych informacji", "ogólna usterka elektryczna", "ogólna usterka sygnału",
-            "usterka sygnału PWM / częstotliwości", "usterka wewnętrzna", "błąd programowania",
-            "usterka wykryta algorytmem", "usterka mechaniczna", "usterka komunikatu na magistrali",
-            "usterka podzespołu",
-            "zwarcie do masy", "zwarcie do plusa", "przerwa w obwodzie", "zwarcie do masy lub przerwa",
-            "zwarcie do plusa lub przerwa", "napięcie poniżej progu", "napięcie powyżej progu",
-            "prąd poniżej progu", "prąd powyżej progu", "rezystancja poniżej progu",
-            "rezystancja powyżej progu", "napięcie poza zakresem", "przerywany kontakt",
-            "sygnał za niski", "sygnał za wysoki", "sygnał zablokowany nisko", "sygnał zablokowany wysoko",
-            "sygnał zmienia się za wolno", "sygnał zmienia się za szybko", "błąd punktu zerowego",
-            "sygnał nieprawidłowy", "sygnał niestabilny", "brak sygnału",
-            "błąd sumy kontrolnej", "błąd pamięci", "błąd pamięci danych", "błąd pamięci programu",
-            "błąd pamięci kalibracji", "błąd układu nadzoru (watchdog)", "wewnętrzna usterka elektroniki",
-            "przegrzanie", "nie zaprogramowany", "brak kalibracji", "nie skonfigurowany",
-            "błąd obliczenia sygnału", "błąd porównania sygnałów", "przekroczony czas ochrony obwodu",
-            "sygnał niewiarygodny", "informacja o zdarzeniu",
-            "element wykonawczy zablokowany", "zablokowany w pozycji otwartej",
-            "zablokowany w pozycji zamkniętej", "poślizg elementu wykonawczego",
-            "nie osiąga zadanej pozycji", "błędne ustawienie / regulacja", "usterka połączenia mechanicznego",
-            "wyciek płynu / uszczelnienia", "za niski poziom płynu",
-            "nieprawidłowe dane z magistrali", "błędny licznik komunikatów", "błędna suma kontrolna komunikatu",
-            "sygnał poniżej dopuszczalnego zakresu", "sygnał powyżej dopuszczalnego zakresu",
-            "nieprawidłowa wartość sygnału", "brak komunikatu", "magistrala wyłączona (bus off)",
-            "nieprawidłowe działanie", "brak działania", "nieoczekiwane działanie",
-            "wewnętrzna usterka podzespołu", "działanie zablokowane", "przegrzanie podzespołu",
-        },
-        {
-            "no additional information", "general electrical failure", "general signal failure",
-            "PWM / frequency signal failure", "system internal failure", "programming failure",
-            "algorithm based failure", "mechanical failure", "bus signal / message failure",
-            "component failure",
-            "short to ground", "short to battery", "circuit open", "short to ground or open",
-            "short to battery or open", "voltage below threshold", "voltage above threshold",
-            "current below threshold", "current above threshold", "resistance below threshold",
-            "resistance above threshold", "voltage out of range", "circuit intermittent",
-            "signal amplitude too low", "signal amplitude too high", "signal stuck low", "signal stuck high",
-            "signal changes too slowly", "signal changes too fast", "zero adjustment failure",
-            "signal invalid", "signal erratic", "no signal",
-            "checksum failure", "memory failure", "data memory failure", "program memory failure",
-            "calibration memory failure", "watchdog failure", "internal electronic failure",
-            "over temperature", "not programmed", "missing calibration", "not configured",
-            "signal calculation failure", "signal compare failure", "circuit protection time-out",
-            "signal plausibility failure", "event information",
-            "actuator stuck", "actuator stuck open", "actuator stuck closed", "actuator slipping",
-            "commanded position not reachable", "alignment or adjustment incorrect",
-            "mechanical linkage failure", "fluid leak or seal failure", "low fluid level",
-            "invalid serial data received", "alive / sequence counter incorrect", "message checksum incorrect",
-            "signal below allowable range", "signal above allowable range", "signal invalid",
-            "missing message", "bus off",
-            "performance or incorrect operation", "no operation", "unexpected operation",
-            "component internal failure", "operation obstructed or blocked", "component over temperature",
-        },
-    };
-
-    /* Failure type text, or null. */
-    static String failureType(int c, int lang) {
-        int f = c & 0xff;
-        for (int i = 0; i < FTB.length; i++) {
-            if (FTB[i] == f) {
-                return FTB_TEXT[lang][i];
-            }
+    static String failureType(int n, int n2) {
+        int n3 = n & 0xFF;
+        for (int i = 0; i < FTB.length; ++i) {
+            if (FTB[i] != n3) continue;
+            return FTB_TEXT[n2][i];
         }
         return null;
     }
+
+    static {
+        clear = 0;
+        clearOnly = -1;
+        FTB = new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 31, 33, 34, 35, 36, 38, 39, 40, 41, 47, 49, 65, 66, 68, 69, 70, 71, 73, 75, 81, 84, 85, 97, 98, 99, 100, 104, 113, 114, 115, 116, 119, 120, 121, 122, 123, 129, 130, 131, 132, 133, 134, 135, 136, 146, 147, 148, 150, 151, 152};
+        FTB_TEXT = new String[][]{{"brak dodatkowych informacji", "og\u00f3lna usterka elektryczna", "og\u00f3lna usterka sygna\u0142u", "usterka sygna\u0142u PWM / cz\u0119stotliwo\u015bci", "usterka wewn\u0119trzna", "b\u0142\u0105d programowania", "usterka wykryta algorytmem", "usterka mechaniczna", "usterka komunikatu na magistrali", "usterka podzespo\u0142u", "zwarcie do masy", "zwarcie do plusa", "przerwa w obwodzie", "zwarcie do masy lub przerwa", "zwarcie do plusa lub przerwa", "napi\u0119cie poni\u017cej progu", "napi\u0119cie powy\u017cej progu", "pr\u0105d poni\u017cej progu", "pr\u0105d powy\u017cej progu", "rezystancja poni\u017cej progu", "rezystancja powy\u017cej progu", "napi\u0119cie poza zakresem", "przerywany kontakt", "sygna\u0142 za niski", "sygna\u0142 za wysoki", "sygna\u0142 zablokowany nisko", "sygna\u0142 zablokowany wysoko", "sygna\u0142 zmienia si\u0119 za wolno", "sygna\u0142 zmienia si\u0119 za szybko", "b\u0142\u0105d punktu zerowego", "sygna\u0142 nieprawid\u0142owy", "sygna\u0142 niestabilny", "brak sygna\u0142u", "b\u0142\u0105d sumy kontrolnej", "b\u0142\u0105d pami\u0119ci", "b\u0142\u0105d pami\u0119ci danych", "b\u0142\u0105d pami\u0119ci programu", "b\u0142\u0105d pami\u0119ci kalibracji", "b\u0142\u0105d uk\u0142adu nadzoru (watchdog)", "wewn\u0119trzna usterka elektroniki", "przegrzanie", "nie zaprogramowany", "brak kalibracji", "nie skonfigurowany", "b\u0142\u0105d obliczenia sygna\u0142u", "b\u0142\u0105d por\u00f3wnania sygna\u0142\u00f3w", "przekroczony czas ochrony obwodu", "sygna\u0142 niewiarygodny", "informacja o zdarzeniu", "element wykonawczy zablokowany", "zablokowany w pozycji otwartej", "zablokowany w pozycji zamkni\u0119tej", "po\u015blizg elementu wykonawczego", "nie osi\u0105ga zadanej pozycji", "b\u0142\u0119dne ustawienie / regulacja", "usterka po\u0142\u0105czenia mechanicznego", "wyciek p\u0142ynu / uszczelnienia", "za niski poziom p\u0142ynu", "nieprawid\u0142owe dane z magistrali", "b\u0142\u0119dny licznik komunikat\u00f3w", "b\u0142\u0119dna suma kontrolna komunikatu", "sygna\u0142 poni\u017cej dopuszczalnego zakresu", "sygna\u0142 powy\u017cej dopuszczalnego zakresu", "nieprawid\u0142owa warto\u015b\u0107 sygna\u0142u", "brak komunikatu", "magistrala wy\u0142\u0105czona (bus off)", "nieprawid\u0142owe dzia\u0142anie", "brak dzia\u0142ania", "nieoczekiwane dzia\u0142anie", "wewn\u0119trzna usterka podzespo\u0142u", "dzia\u0142anie zablokowane", "przegrzanie podzespo\u0142u"}, {"no additional information", "general electrical failure", "general signal failure", "PWM / frequency signal failure", "system internal failure", "programming failure", "algorithm based failure", "mechanical failure", "bus signal / message failure", "component failure", "short to ground", "short to battery", "circuit open", "short to ground or open", "short to battery or open", "voltage below threshold", "voltage above threshold", "current below threshold", "current above threshold", "resistance below threshold", "resistance above threshold", "voltage out of range", "circuit intermittent", "signal amplitude too low", "signal amplitude too high", "signal stuck low", "signal stuck high", "signal changes too slowly", "signal changes too fast", "zero adjustment failure", "signal invalid", "signal erratic", "no signal", "checksum failure", "memory failure", "data memory failure", "program memory failure", "calibration memory failure", "watchdog failure", "internal electronic failure", "over temperature", "not programmed", "missing calibration", "not configured", "signal calculation failure", "signal compare failure", "circuit protection time-out", "signal plausibility failure", "event information", "actuator stuck", "actuator stuck open", "actuator stuck closed", "actuator slipping", "commanded position not reachable", "alignment or adjustment incorrect", "mechanical linkage failure", "fluid leak or seal failure", "low fluid level", "invalid serial data received", "alive / sequence counter incorrect", "message checksum incorrect", "signal below allowable range", "signal above allowable range", "signal invalid", "missing message", "bus off", "performance or incorrect operation", "no operation", "unexpected operation", "component internal failure", "operation obstructed or blocked", "component over temperature"}};
+    }
 }
+

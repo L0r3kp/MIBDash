@@ -1,4 +1,4 @@
-# MIBDash 1.0.1 – instrukcja / manual
+# MIBDash 1.0.2 – instrukcja / manual
 
 [Polski](#opis-wydania-pl) · [English](#release-notes-en)
 
@@ -14,6 +14,25 @@ MIBDash dodaje do Audi A6 C7 z fabrycznym MMI własne menu na zakładce NAV licz
 | Aktualizacja MMI | jeśli masz inną wersję zaczynającą się od MHI2\_ER\_AU57x: możliwa aktualizacja do K3663 – skontaktuj się z autorem |
 | Moduł | MIBDash OBD w gnieździe OBD – bez niego menu działa, ale parametry pokazują „--” W celu zakupu modułu skontaktuj się z autorem. |
 | Karta SD | do instalacji i do zapisu logów (zamiast karty może być pendrive) |
+
+### Co nowego w 1.0.2
+
+**Na liczniku**
+- **Karta AKUMULATOR i AKUMULATOR – STATYSTYKI** w Parametrach auta: naładowanie i kondycja akumulatora, napięcie i prąd systemu oraz alternatora, bilans jazdy i ostatni postój (dane z bramki auta). Karta pojawia się, gdy moduł zmierzy napięcie.
+- **Ustawienia → Informacje:** numer **SN** modułu MIBDash OBD (przy module 1.0.2).
+- **Okno „USTAW MIBDash OBD”** przy pierwszym podłączeniu modułu od razu pokazuje nazwę i hasło sieci Wi-Fi MMI, do której trzeba go połączyć.
+- **Małe kafelki:** jednostka za wartością, tak jak na dużych („14.1 V”, „1800 /min”).
+- **Średnia prędkość** bez postojów – czas jazdy rośnie tylko w ruchu (od pierwszego nowego przejazdu po aktualizacji modułu). Statystyki nie zerują się już przy długim postoju z włączonym zapłonem.
+- **Wersja angielska:** wszystkie napisy i wartości mieszczą się w ramkach.
+
+**GEM**
+- **MIBDash\_auto → 9./10. DPF: jest / usunięty** – przy usuniętym DPF karta DPF nie jest pokazywana (pozostałe dane bez zmian).
+- **MIBDash\_opcje → W1./W2./W3.** – hotspot Wi-Fi MMI: sprawdź / włącz / wyłącz. MIBDash pilnuje hotspotu i włącza go sam, gdy jest wyłączony; W3 wyłącza hotspot i to pilnowanie.
+
+**Moduł MIBDash OBD**
+- Wysyła numer SN do MMI.
+- Pomija błędny odczyt prędkości ze sterownika (np. „prędkość maks. 255 km/h” w statystykach).
+- Poprawnie zasypia, gdy pomiar napięcia w module jest uszkodzony.
 
 ### Co nowego w 1.0.1
 
@@ -81,7 +100,7 @@ MIBDash dodaje do Audi A6 C7 z fabrycznym MMI własne menu na zakładce NAV licz
 
 Instalacja zajmuje ok. 10 minut: karta SD w MMI, jedno uruchomienie z menu serwisowego, reset MMI, potem jednorazowe połączenie modułu z siecią MMI.
 
-**Aktualizacja z 1.0 do 1.0.1:** to ta sama procedura co instalacja (rozdział 1), bez odinstalowywania. Ustawienia, rekordy i statystyki zostają. Po instalacji zaktualizuj moduł (GEM → MIBDash\_opcje → 4).
+**Aktualizacja z 1.0 / 1.0.1 do 1.0.2:** to ta sama procedura co instalacja (rozdział 1), bez odinstalowywania. Ustawienia, rekordy i statystyki zostają. Po instalacji zaktualizuj moduł (GEM → MIBDash\_opcje → 4).
 
 ### 1. Instalacja z karty SD
 
@@ -115,7 +134,7 @@ Instalacja zajmuje ok. 10 minut: karta SD w MMI, jedno uruchomienie z menu serwi
 
 10. Gdy MMI w pełni się uruchomi, zrób reset MMI: przytrzymaj razem MENU, środkowe pokrętło i prawy górny przycisk przy pokrętle, aż ekran zgaśnie. Dopiero po tym MIBDash zaczyna działać.
 
-    Po resecie w GEM → MIBDash → Status powinno być „MIBDash 1.0.1”, a przy podłączonym module „MIBDash OBD: 1.0.1” (moduł z wersją 1.0 zaktualizuj: GEM → MIBDash\_opcje → 4).
+    Po resecie w GEM → MIBDash → Status powinno być „MIBDash 1.0.2”, a przy podłączonym module „MIBDash OBD: 1.0.2” (moduł ze starszą wersją zaktualizuj: GEM → MIBDash\_opcje → 4).
 
     <img src="docs/img/instalacja/13_gem_status.jpg" width="380" alt="13_gem_status">
 
@@ -155,7 +174,7 @@ Moduł zasypia ok. 1 minuty po zgaszeniu MMI i silnika (nigdy w ciągu pierwszyc
 | przycisk listy | w menu | wstecz (w grze: pauza) |
 | przycisk NAV / przycisk mowy | przy otwartym MIBDash | poprzedni / następny utwór (można wyłączyć w GEM) |
 
-Menu ma pięć działów: **Parametry auta** (karty: silnik, DPF, statystyki), **Osiągi** (pomiary i rekordy), **Błędy** (odczyt i kasowanie), **Gry** (Tetris, Arkanoid, Pong – tylko na postoju) i **Ustawienia** (kolor akcentu, skórka, język, Informacje).
+Menu ma pięć działów: **Parametry auta** (karty: silnik, DPF, statystyki, akumulator), **Osiągi** (pomiary i rekordy), **Błędy** (odczyt i kasowanie), **Gry** (Tetris, Arkanoid, Pong – tylko na postoju) i **Ustawienia** (kolor akcentu, skórka, język, Informacje).
 
 **Statystyki:** karta statystyk pokazuje bieżący przejazd razem z poprzednimi, jeśli postój między nimi był krótszy niż 2 godziny. Po dłuższym postoju liczą się od zera. Na końcu karty jest przycisk „Wyzeruj statystyki” – po kliknięciu MIBDash pyta o potwierdzenie.
 
@@ -164,6 +183,7 @@ Menu ma pięć działów: **Parametry auta** (karty: silnik, DPF, statystyki), *
 | Komunikat | Kiedy | Co zrobić |
 | --- | --- | --- |
 | CZEKAM NA MODUŁ | menu jest otwarte, a moduł jeszcze nie przysłał danych | nic – po ok. 20 s pojawi się podpowiedź „Uruchom silnik”; uruchomiony silnik budzi moduł szybciej |
+| USTAW MIBDash OBD | moduł jeszcze nigdy nie połączył się z tym MMI | połącz moduł z pokazaną siecią Wi-Fi MMI (nazwa i hasło są w oknie) |
 | BRAK MODUŁU | 2 minuty bez danych | sprawdź, czy moduł jest w gnieździe OBD; odłącz go na co najmniej 15 s i podłącz ponownie |
 | UTRACONO POŁĄCZENIE | dane z modułu zniknęły na dłużej niż 5 s | okno zniknie samo, gdy dane wrócą |
 | WYPALANIE DPF | sterownik zaczął aktywne wypalanie filtra (z sygnałem dźwiękowym) | jeśli możesz, jedź dalej do końca wypalania |
@@ -181,8 +201,8 @@ GEM otwiera się przytrzymaniem razem lewego dolnego przycisku przy pokrętle i 
 | Ekran | Opcje |
 | --- | --- |
 | MIBDash | 1. Status · 2./3. Menu na liczniku włącz / wyłącz · 4. Zapisz logi na kartę SD · 5. Sieć Wi-Fi MMI do MIBDash OBD (nazwa i hasło) |
-| MIBDash\_auto | 1. pokaż ustawienia auta · 2./3. skrzynia automatyczna / manualna · 4./5. silnik diesel / benzyna · 6. 3.0 TDI · 7. 2.0 TDI · 8. 3.0 BiTDI |
-| MIBDash\_opcje | 1./2. zmiana utworu rolką · 3. włącz ponownie po błędzie startu · 4. aktualizuj MIBDash OBD · 5./6. autostart menu · 7./8. VU-metr · 9./10. nazwa ulicy przy menu: ukryj / pokaż · 11./12. otwieranie menu na mapie: kliknięcie / przytrzymanie ponad 1 s · 13./14./15. ramka nazwy ulicy: automatycznie / A / F · 16./17. muzyka przyciskami NAV i mowy: włącz / wyłącz · 18./19. dźwięk startu wypalania DPF: włącz / wyłącz |
+| MIBDash\_auto | 1. pokaż ustawienia auta · 2./3. skrzynia automatyczna / manualna · 4./5. silnik diesel / benzyna · 6. 3.0 TDI · 7. 2.0 TDI · 8. 3.0 BiTDI · 9./10. DPF: jest / usunięty (bez karty DPF) |
+| MIBDash\_opcje | 1./2. zmiana utworu rolką · 3. włącz ponownie po błędzie startu · 4. aktualizuj MIBDash OBD · 5./6. autostart menu · 7./8. VU-metr · 9./10. nazwa ulicy przy menu: ukryj / pokaż · 11./12. otwieranie menu na mapie: kliknięcie / przytrzymanie ponad 1 s · 13./14./15. ramka nazwy ulicy: automatycznie / A / F · 16./17. muzyka przyciskami NAV i mowy: włącz / wyłącz · 18./19. dźwięk startu wypalania DPF: włącz / wyłącz · W1. hotspot Wi-Fi MMI: sprawdź · W2. włącz (i pilnuj) · W3. wyłącz (MIBDash przestaje go pilnować) |
 | MIBDash\_odinstaluj | krok 1, potem w ciągu 60 s krok 2 |
 
 **Aktualizacja modułu:** po zainstalowaniu nowej wersji z karty: GEM → MIBDash\_opcje → 4 (można też w czasie jazdy). Moduł wgrywa nowy program przez Wi-Fi w kilka sekund; na liczniku na chwilę może mignąć „UTRACONO POŁĄCZENIE”, gdy moduł się restartuje. Przy pierwszej instalacji nie trzeba tego robić – moduł ma już aktualny program. Najprościej sprawdzić w GEM → MIBDash → 1. Status: jeśli jest nowsza wersja dla modułu, pojawi się tam „dostępna nowsza wersja MIBDash OBD”.
@@ -222,6 +242,25 @@ MIBDash adds its own menu to the NAV tab of the instrument cluster in an Audi A6
 | MMI update | on another version starting with MHI2\_ER\_AU57x: an update to K3663 is available – contact the author |
 | Module | MIBDash OBD in the OBD port – without it the menu works, values show "--" To buy the module, contact the author. |
 | SD card | for installing and for saving logs (a USB stick works too) |
+
+### What's new in 1.0.2
+
+**In the cluster**
+- **BATTERY and BATTERY STATISTICS pages** in Car data: battery charge and condition, system and alternator voltage and current, drive balance and last stop (data from the car's gateway). The page appears once the module has measured the voltage.
+- **Settings → About:** the **SN** (serial number) of the MIBDash OBD module (with module 1.0.2).
+- **"SET UP MIBDash OBD" window** shown when the module is connected for the first time now shows the name and password of the MMI Wi-Fi network to connect it to.
+- **Small tiles:** the unit follows the value, like on the large tiles ("14.1 V", "1800 /min").
+- **Average speed** without stops – driving time counts only while the car moves (from the first new trip after the module update). Statistics are no longer reset during a long stop with the ignition on.
+- **English:** all labels and values fit their boxes.
+
+**GEM**
+- **MIBDash\_car → 9./10. DPF: fitted / removed** – with the DPF removed, the DPF page is not shown (all other data unchanged).
+- **MIBDash\_options → W1./W2./W3.** – MMI Wi-Fi hotspot: check / on / off. MIBDash keeps the hotspot on and switches it on when it is off; W3 switches the hotspot off and stops that.
+
+**MIBDash OBD module**
+- Sends its SN to the MMI.
+- Ignores a bad speed reading from the engine control unit (e.g. "max speed 255 km/h" in the statistics).
+- Sleeps properly when the module's voltage measurement is faulty.
 
 ### What's new in 1.0.1
 
@@ -287,7 +326,7 @@ MIBDash adds its own menu to the NAV tab of the instrument cluster in an Audi A6
 
 ## User guide (EN)
 
-**Updating from 1.0 to 1.0.1:** the same procedure as installing (section 1), without uninstalling. Settings, records and statistics stay. After installing, update the module (GEM → MIBDash\_options → 4).
+**Updating from 1.0 / 1.0.1 to 1.0.2:** the same procedure as installing (section 1), without uninstalling. Settings, records and statistics stay. After installing, update the module (GEM → MIBDash\_options → 4).
 
 ### 1. Installing on the MMI
 
@@ -319,7 +358,7 @@ MIBDash adds its own menu to the NAV tab of the instrument cluster in an Audi A6
 
 8. Restart the MMI: hold **MENU + knob + upper-right button** together until the screen goes dark.
 
-    After the restart GEM → MIBDash → Status should show "MIBDash 1.0.1" and, with the module connected, "MIBDash OBD: 1.0.1" (update a module still on 1.0: GEM → MIBDash\_options → 4).
+    After the restart GEM → MIBDash → Status should show "MIBDash 1.0.2" and, with the module connected, "MIBDash OBD: 1.0.2" (update a module on an older version: GEM → MIBDash\_options → 4).
 
     <img src="docs/img/instalacja/13_gem_status.jpg" width="380" alt="13_gem_status">
 
@@ -355,7 +394,7 @@ The module goes to sleep about a minute after the MMI and the engine are switche
 | NAV button / voice button with MIBDash open | previous / next track (can be switched off in GEM) |
 | Switching the cluster to NAV | opens the menu automatically (autostart, can be switched off) |
 
-The menu has five sections: **Car data** (pages: engine, DPF, statistics), **Performance** (timing and records), **Faults** (read and clear), **Games** (Tetris, Arkanoid, Pong – only while the car stands) and **Settings** (accent colour, skin, language, About).
+The menu has five sections: **Car data** (pages: engine, DPF, statistics, battery), **Performance** (timing and records), **Faults** (read and clear), **Games** (Tetris, Arkanoid, Pong – only while the car stands) and **Settings** (accent colour, skin, language, About).
 
 **Statistics:** the statistics page shows the current trip together with the previous ones if the stop between them was shorter than 2 hours. After a longer stop they start from zero. At the end of the page is a "Reset statistics" button – MIBDash asks for a confirmation.
 
@@ -364,6 +403,7 @@ The menu has five sections: **Car data** (pages: engine, DPF, statistics), **Per
 | Message | When | What to do |
 | --- | --- | --- |
 | WAITING FOR THE MODULE | the menu is open and the module has not sent data yet | nothing – after about 20 s a "Start the engine" hint appears; a running engine wakes the module sooner |
+| SET UP MIBDash OBD | the module has never connected to this MMI | connect the module to the MMI Wi-Fi network shown (name and password are in the window) |
 | NO MODULE | 2 minutes without data | check that the module sits in the OBD port; unplug it for at least 15 s and plug it in again |
 | CONNECTION LOST | the module's data stopped for more than 5 s | the window closes by itself when the data come back |
 | DPF REGENERATION | the engine control unit started an active filter regeneration (with a tone) | if you can, keep driving until it ends |
@@ -381,8 +421,8 @@ Open the green engineering menu (GEM): hold the **lower-left button** next to th
 | Screen (installed with EN.txt) | Options |
 | --- | --- |
 | MIBDash | 1. Status · 2./3. cluster menu on / off · 4. save logs to the SD card · 5. MMI Wi-Fi network for MIBDash OBD (name and password) |
-| MIBDash\_car | 1. show the car settings · 2./3. automatic / manual gearbox · 4./5. diesel / petrol engine · 6. 3.0 TDI · 7. 2.0 TDI · 8. 3.0 BiTDI |
-| MIBDash\_options | 1./2. track change with the roller (Media tab) on / off · 3. re-enable after a failed start · 4. update MIBDash OBD · 5./6. menu autostart on / off · 7./8. VU meter on / off · 9./10. street name with the menu: hide / show · 11./12. opening the menu on the map: click / hold for over 1 s · 13./14./15. street name box: automatic / A / F · 16./17. music with the NAV and voice buttons: on / off · 18./19. DPF regeneration start sound: on / off |
+| MIBDash\_car | 1. show the car settings · 2./3. automatic / manual gearbox · 4./5. diesel / petrol engine · 6. 3.0 TDI · 7. 2.0 TDI · 8. 3.0 BiTDI · 9./10. DPF: fitted / removed (no DPF page) |
+| MIBDash\_options | 1./2. track change with the roller (Media tab) on / off · 3. re-enable after a failed start · 4. update MIBDash OBD · 5./6. menu autostart on / off · 7./8. VU meter on / off · 9./10. street name with the menu: hide / show · 11./12. opening the menu on the map: click / hold for over 1 s · 13./14./15. street name box: automatic / A / F · 16./17. music with the NAV and voice buttons: on / off · 18./19. DPF regeneration start sound: on / off · W1. MMI Wi-Fi hotspot: check · W2. on (and keep it on) · W3. off (MIBDash stops keeping it on) |
 | MIBDash\_uninstall | step 1, then step 2 within 60 s |
 
 **Updating the module:** after installing a new version from the card, choose MIBDash\_options → 4 (also while driving); the module gets the new program over Wi-Fi in a few seconds, and "CONNECTION LOST" may flash briefly while it restarts. Not needed on the first install – the module already has the current program. The easiest check is MIBDash → 1. Status: when a newer module version is available, it says so there.

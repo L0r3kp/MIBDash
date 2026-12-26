@@ -1,209 +1,68 @@
 package local.mibdash;
 
+import de.audi.atip.hmi.event.KeyEvent;
+import de.audi.atip.hmi.event.WheelButtonEvent;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.lang.reflect.Method;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 
-import de.audi.atip.hmi.event.KeyEvent;
-import de.audi.atip.hmi.event.WheelButtonEvent;
-
-/*
- * ClusterMap K3663 roller menu (P4: pages drawn by Screen, settings page).
- *
- * Steering wheel roller, as recorded by P2 on the Audi map and the Android
- * Auto map (keyCode 20, keySource 4 for all three):
- *   KeyEvent 10401 press, KeyEvent 10402 release (a hold is only a longer gap),
- *   WheelButtonEvent 10403 one per step, direction 0 = up, 1 = down.
- *
- * Only while /tmp/mibdash.enable exists (RAM: gone after every restart):
- *   hold >= 700 ms and release          -> main screen 1 on the cluster
- *   main screens (vehicle data, games, settings): the roller slides to the
- *   previous / next one (wraps), a click opens it:
- *     vehicle data: engine values from the ESP32 (Obd); click: back
- *     games: list Tetris / Back; Tetris: a box Start / Back while the game
- *       is not running; while it runs the roller moves the piece, click rotates
- *     settings: lists; the roller moves the highlight, click chooses
- *   every list ends with "Back"
- *   anywhere: hold and release          -> back to the map
- *   2 minutes without roller activity   -> back to the map
- * While a page is wanted, the roller's press, release and steps are kept from
- * the stock HMI, always as a pair: a press that went on to the HMI has its
- * release go on too, so the HMI never sees a key that stays down.
- * Anything unexpected (no enable file, an exception) lets
- * every event through.
- *
- * P3b: one stream-player for as long as the menu shows, started by
- * /mnt/persist/mibdash/cmmenu.sh with tcp://127.0.0.1:19830 as its source.
- * This class serves that stream: the current page as drawn by Screen, at
- * once on a change and at least once a second, so the page changes without
- * the map showing in between. Closing
- * the stream ends the player, which gives the map back itself. All of it runs
- * on the probe thread, never on the HMI event thread.
- *
- * Java 1.2 class library and language only (the unit's J9).
- */
 final class Menu {
     static final String ENABLE = Root.f("/tmp/mibdash.enable");
-    /* MIBDash: switched off in the green menu (kept across restarts). */
     static final String OFF = Root.f("/mnt/persist/mibdash/menu.off");
-
-    /* On when the ESP32 has switched it on since the start and GEM has not
-     * switched it off. */
-    static boolean enabled() {
-        return new File(ENABLE).exists() && !new File(OFF).exists();
-    }
-    /* beta4: GEM "autostart": the menu opens by itself each time the cluster
-     * comes to the NAV tab (also without the MIBDash OBD module: then the
-     * menu shows that the module is missing, and the data come in as soon as
-     * it connects). Closing the menu (hold) keeps it closed until the tab
-     * changes and comes back. beta4c: on by default; off while this file
-     * exists (GEM). */
     static final String AUTO_OFF = Root.f("/mnt/persist/mibdash/autostart.off");
-    /* beta4: ClusterMap with yield support keeps its player off the cockpit
-     * window while this file exists and is touched within 10 min. menu.sh
-     * creates it on start and removes it on hide; we touch it every 60 s. */
     static final String YIELD = Root.f("/tmp/clustermap.yield");
     private static long lastYieldTouch;
     private static boolean autoOn;
-    private static long autoChecked = -1;
-    private static int autoTab = -3;
-
-    private static void autostart(long now) {
-        if (autoChecked < 0 || now - autoChecked >= 3000L || now < autoChecked) {
-            autoChecked = now;
-            boolean on = !new File(AUTO_OFF).exists();
-            if (on != autoOn) {
-                autoOn = on;
-                autoTab = -3;
-                log(on ? "autostart on" : "autostart off");
-            }
-        }
-        if (!autoOn) {
-            return;
-        }
-        int tab = Bt.clusterTab();
-        if (tab == -2 || tab == autoTab) {
-            return;
-        }
-        autoTab = tab;
-        if (tab != Bt.NAV_SCREEN || new File(OFF).exists()) {
-            return;
-        }
-        if (!new File(ENABLE).exists()) {
-            touch(ENABLE);
-            log("autostart: menu switched on without the MIBDash OBD module");
-        }
-        synchronized (M) {
-            if (want || warnShown) {
-                return;
-            }
-            want = true;
-            resume();
-            lastActivity = now;
-            M.notifyAll();
-        }
-        log("autostart: cluster on NAV, menu opened");
-    }
-
-    private static void touch(String path) {
-        java.io.FileOutputStream out = null;
-        try {
-            out = new java.io.FileOutputStream(path);
-        } catch (Throwable t) {
-            log("autostart: cannot create the enable file");
-        } finally {
-            if (out != null) {
-                try {
-                    out.close();
-                } catch (Throwable t) {
-                    // ignore
-                }
-            }
-        }
-    }
-
-    static final String SCRIPT = Root.f("/mnt/persist/mibdash/menu.sh");
-    static final String LOG = Root.f("/tmp/mibdash.log");
-    static final long LOG_MAX = 64L * 1024L;
-
+    private static long autoChecked;
+    private static int autoTab;
+    static final String SCRIPT;
+    static final String LOG;
+    static final long LOG_MAX = 65536L;
     static final int ID_PRESS = 10401;
     static final int ID_RELEASE = 10402;
     static final int ID_WHEEL = 10403;
     static final int ROLLER_CODE = 20;
     static final int ROLLER_SOURCE = 4;
-    /* P5b: list button next to the roller (seen in the log: code 19,
-     * source 4, ids 10401 / 10402). In our menu: back one level; on the map
-     * it goes to the stock HMI as always (navigation options). */
     static final int BACK_CODE = 19;
-    /* 1.0.1-beta3b: with MIBDash shown on the NAV tab the left steering wheel
-     * buttons NAV (previous track) and voice (next track) change the music;
-     * the stock function then waits until the menu is closed. GEM 16 / 17
-     * (file mibdash/music_keys.off). Key codes from the HMI's KeyEvent:
-     * KEY_NAV 5, KEY_INFO 49 (the "i NAV" button), KEY_PTT 18 (voice; 23 long,
-     * 28 double press while held). Other codes can be set in
-     * mibdash/music_keys.txt ("prev=5,49" / "next=18"), until the car log shows
-     * them ("other key ... code=" lines). */
-    static final String MUSIC_OFF = Root.f("/mnt/persist/mibdash/music_keys.off");
-    static final String MUSIC_CODES = Root.f("/mnt/persist/mibdash/music_keys.txt");
-    static final int[] PTT_FOLLOW = {23, 28};
-    private static int[] musicPrev = {5, 49};
-    private static int[] musicNext = {18};
+    static final String MUSIC_OFF;
+    static final String MUSIC_CODES;
+    static final int[] PTT_FOLLOW;
+    private static int[] musicPrev;
+    private static int[] musicNext;
     private static long musicCheckedAt;
     private static boolean musicOff;
-    private static int musicKept = -1;   // code of the button whose press we kept
-
+    private static int musicKept;
     static final long HOLD_MS = 700L;
-    /* 1.0.1: GEM option "open the menu on the map with a hold": the file
-     * mibdash/open_hold, looked at at most every 3 s. */
-    static final String OPEN_HOLD = Root.f("/mnt/persist/mibdash/open_hold");
+    static final String OPEN_HOLD;
     static final long OPEN_HOLD_MS = 1000L;
     private static volatile boolean openHold;
     private static long openHoldCheckedAt;
-
-    private static boolean openOnHold() {
-        long now = System.currentTimeMillis();
-        if (now - openHoldCheckedAt >= 3000L || now < openHoldCheckedAt) {
-            openHoldCheckedAt = now;
-            openHold = new File(OPEN_HOLD).exists();
-        }
-        return openHold;
-    }
-    /* P6a: where the menu was left, kept over MMI restarts. */
-    static final String LAST = Root.f("/mnt/persist/mibdash/last.txt");
-    static final String[] LAST_KEYS = {"view", "main", "car", "games", "set"};
-    static final int MAIN = Screen.MAIN;
-    static final int ENGINE = Screen.ENGINE;
-    static final int GAMES = Screen.GAMES;
-    static final int TETRIS = Screen.TETRIS;
-    static final int SET = Screen.SET;
-    static final int ERR = Screen.ERR;
-    static final int PERF = Screen.PERF;
-    static final int WARN = Screen.WARN;
-    static final int BALL = Screen.BALL;   // beta4: Arkanoid / Pong
-    /* P6 DPF warning: shown after this long standing still during a regeneration. */
+    static final String LAST;
+    static final String[] LAST_KEYS;
+    static final int MAIN = 0;
+    static final int ENGINE = 1;
+    static final int GAMES = 2;
+    static final int TETRIS = 3;
+    static final int SET = 4;
+    static final int ERR = 5;
+    static final int PERF = 6;
+    static final int WARN = 7;
+    static final int BALL = 8;
     static final long WARN_STOP_MS = 3000L;
-    /* Pause between slide pictures. */
     static final long SLIDE_FRAME_MS = 25L;
     static final int PORT = 19830;
     static final int ACCEPT_MS = 8000;
     static final long HEARTBEAT_MS = 1000L;
-
-    static final Object M = new Object();
-
-    /* Guarded by M. */
+    static final Object M;
     private static boolean want;
-    /* What is wanted on the cluster: a view (Screen.MAIN ...) and, per view,
-     * the main screen, the highlighted row of the games list, of the game's
-     * Start / Back box, and the settings list (level 0 = top list, 1 = one
-     * setting's choices, listSub; listSel = highlighted row). */
-    private static int view = MAIN;
+    private static int view;
     private static int mainIdx;
     private static int carSub;
-    private static boolean dpfWarnShown;   // guarded by M
-    /* beta3: the statistics reset question is open; 0 No, 1 Yes selected. */
+    private static boolean dpfWarnShown;
     private static boolean statsAsk;
     private static int statsSel;
     private static int gamesSel;
@@ -211,38 +70,25 @@ final class Menu {
     private static int listLevel;
     private static int listSub;
     private static int listSel;
-    /* Fault codes: level (Screen.E_...), module, highlighted row, code shown. */
     private static int errLevel;
     private static int errMod;
     private static int errSel;
     private static int errCode;
-    /* Asked on the HMI thread, sent to the ESP32 on the probe thread. */
     private static boolean readWanted;
     private static boolean clearWanted;
-    /* P6 performance: level (Screen.P_...), highlighted row; commands for
-     * the probe thread (1 arm, 2 stop). */
     private static int perfLevel;
     private static int perfSel;
     private static int perfCmd;
-    /* P6 DPF warning (probe thread decides, HMI thread hides on a click). */
     private static boolean warnShown;
     private static boolean warnDismissed;
     private static boolean warnWas;
     private static int warnState;
     private static long stoppedSince;
     private static long regenSeenAt;
-    /* 1.0.1: "waiting for the module" window: since when the menu waits for
-     * the first packet in this MMI run, and whether a click hid it. */
     private static long regenStartUntil;
     private static boolean regenStartDismissed;
     private static boolean regenStartShown;
     static final long REGEN_START_MS = 6000L;
-    /* beta4f: the message and the sound only after 30 s of an ACTIVE
-     * regeneration counted within one regeneration (pauses allowed - the ECU
-     * drops the bit for 10-40 s now and then). Author's logs 21.12 (CRTD):
-     * passive flag runs of 2-26 s at 260-350 degC while the km since the last
-     * regeneration kept growing - not regenerations; the module counts one
-     * only after 60 s. a tester 7.12 (CRTF): the same flipping. */
     static final long REGEN_CONFIRM_MS = 30000L;
     private static long regenActiveMs;
     private static long regenLastActive;
@@ -250,21 +96,23 @@ final class Menu {
     private static long waitSince;
     private static boolean waitDismissed;
     private static boolean waitShown;
+    private static boolean setupShown;
+    private static boolean setupDismissed;
+    private static long setupSince;
+    static final long SETUP_AFTER_MS = 15000L;
     private static boolean lostShown;
     private static boolean lostDismissed;
-    static final long LOST_MS = 5000L;           // beta4a: 5 s (was 20 s; author 19.12: show it right after the data stops). Packets come 5 times a second
-    static final long WAIT_ENGINE_MS = 20000L;    // then: start the engine
-    static final long WAIT_GONE_MS = 120000L;     // then: check / replug the module
+    static final long LOST_MS = 5000L;
+    static final long WAIT_ENGINE_MS = 20000L;
+    static final long WAIT_GONE_MS = 120000L;
     private static long finishedUntil;
-    /* P6a: last place written to LAST (probe thread) and whether it was read. */
-    private static String lastSaved = "";
+    private static String lastSaved;
     private static boolean lastLoaded;
-    /* Socket fields guarded by M; the rest belongs to the probe thread. */
     private static ServerSocket server;
     private static Socket conn;
     private static OutputStream out;
     private static boolean playerUp;
-    private static int sentView = -1;
+    private static int sentView;
     private static int sentArg;
     private static long lastSend;
     private static Screen screen;
@@ -273,410 +121,540 @@ final class Menu {
     private static long pressAt;
     private static boolean pressKept;
     private static long lastActivity;
-    /* P5a: other keys noted in the log, at most 300 per start. */
     private static int otherLogged;
     private static boolean backKept;
+    private static int clearModule;
+    private static boolean tripResetWanted;
+    private static boolean remShown;
+    private static int remIdx;
+    private static int remAsked;
+    private static int remSoundFor;
+    private static long remCheckAt;
+    private static int remDue;
+    private static Method naviSet;
+    private static boolean naviTried;
+    static Runnable simPlayer;
+
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    static boolean clusterMenuShown() {
+        Object object = M;
+        synchronized (object) {
+            return want;
+        }
+    }
+
+    static boolean enabled() {
+        return new File(ENABLE).exists() && !new File(OFF).exists();
+    }
+
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    private static void autostart(long l) {
+        int n;
+        if (autoChecked < 0L || l - autoChecked >= 3000L || l < autoChecked) {
+            autoChecked = l;
+            int n2 = n = !new File(AUTO_OFF).exists() ? 1 : 0;
+            if ((n != 0) != autoOn) {
+                autoOn = n != 0;
+                autoTab = -3;
+                Menu.log(n != 0 ? "autostart on" : "autostart off");
+            }
+        }
+        if (!autoOn) {
+            return;
+        }
+        n = Bt.clusterTab();
+        if (n == -2 || n == autoTab) {
+            return;
+        }
+        if (n != 190139 || new File(OFF).exists()) {
+            autoTab = n;
+            return;
+        }
+        Object object = M;
+        synchronized (object) {
+            if (want) {
+                autoTab = n;
+                return;
+            }
+            if (warnShown) {
+                return;
+            }
+        }
+        autoTab = n;
+        if (!new File(ENABLE).exists()) {
+            Menu.touch(ENABLE);
+            Menu.log("autostart: menu switched on without the MIBDash OBD module");
+        }
+        object = M;
+        synchronized (object) {
+            if (want || warnShown) {
+                return;
+            }
+            want = true;
+            Menu.resume();
+            lastActivity = l;
+            M.notifyAll();
+        }
+        Menu.log("autostart: cluster on NAV, menu opened");
+    }
+
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    static void openFromMainIcon() {
+        if (new File(OFF).exists()) {
+            Menu.log("main icon: menu is switched off in GEM - nothing opened");
+            return;
+        }
+        if (!new File(ENABLE).exists()) {
+            Menu.touch(ENABLE);
+        }
+        Object object = M;
+        synchronized (object) {
+            if (!want && !warnShown) {
+                want = true;
+                Menu.resume();
+                lastActivity = System.currentTimeMillis();
+                M.notifyAll();
+            }
+        }
+        Menu.log("main icon: cluster menu opened");
+    }
+
+    private static void touch(String string) {
+        FileOutputStream fileOutputStream = null;
+        try {
+            fileOutputStream = new FileOutputStream(string);
+        }
+        catch (Throwable throwable) {
+            Menu.log("autostart: cannot create the enable file");
+        }
+        finally {
+            if (fileOutputStream != null) {
+                try {
+                    fileOutputStream.close();
+                }
+                catch (Throwable throwable) {}
+            }
+        }
+    }
+
+    private static boolean openOnHold() {
+        long l = System.currentTimeMillis();
+        if (l - openHoldCheckedAt >= 3000L || l < openHoldCheckedAt) {
+            openHoldCheckedAt = l;
+            openHold = new File(OPEN_HOLD).exists();
+        }
+        return openHold;
+    }
+
+    static void moduleWasReset() {
+        setupDismissed = false;
+        setupSince = 0L;
+    }
 
     private Menu() {
     }
 
-    private static boolean has(int[] a, int v) {
-        for (int i = 0; i < a.length; i++) {
-            if (a[i] == v) {
-                return true;
-            }
+    private static boolean has(int[] nArray, int n) {
+        for (int i = 0; i < nArray.length; ++i) {
+            if (nArray[i] != n) continue;
+            return true;
         }
         return false;
     }
 
-    /* "5,49" -> {5, 49}; null when nothing valid. */
-    private static int[] codes(String s) {
-        int[] tmp = new int[8];
+    private static int[] codes(String string) {
+        int[] nArray = new int[8];
         int n = 0;
-        int v = -1;
-        for (int i = 0; i <= s.length(); i++) {
-            char c = i < s.length() ? s.charAt(i) : ',';
-            if (c >= '0' && c <= '9') {
-                v = (v < 0 ? 0 : v * 10) + (c - '0');
-            } else {
-                if (v > 0 && v != ROLLER_CODE && v != BACK_CODE && n < tmp.length) {
-                    tmp[n++] = v;
-                }
-                v = -1;
-                if (c != ',' && c != ' ') {
-                    break;
-                }
+        int n2 = -1;
+        for (int i = 0; i <= string.length(); ++i) {
+            int n3;
+            int n4 = n3 = i < string.length() ? (int)string.charAt(i) : 44;
+            if (n3 >= 48 && n3 <= 57) {
+                n2 = (n2 < 0 ? 0 : n2 * 10) + (n3 - 48);
+                continue;
             }
+            if (n2 > 0 && n2 != 20 && n2 != 19 && n < nArray.length) {
+                nArray[n++] = n2;
+            }
+            n2 = -1;
+            if (n3 != 44 && n3 != 32) break;
         }
         if (n == 0) {
             return null;
         }
-        int[] r = new int[n];
-        System.arraycopy(tmp, 0, r, 0, n);
-        return r;
+        int[] nArray2 = new int[n];
+        System.arraycopy(nArray, 0, nArray2, 0, n);
+        return nArray2;
     }
 
-    /* HMI event thread: settings at most every 5 s. */
-    private static void musicSettings(long now) {
-        if (musicCheckedAt != 0 && now >= musicCheckedAt && now - musicCheckedAt < 5000L) {
+    private static void musicSettings(long l) {
+        if (musicCheckedAt != 0L && l >= musicCheckedAt && l - musicCheckedAt < 5000L) {
             return;
         }
-        musicCheckedAt = now;
+        musicCheckedAt = l;
         musicOff = new File(MUSIC_OFF).exists();
-        String t = Trip.readFile(MUSIC_CODES);
-        int[] p = {5, 49};
-        int[] n = {18};
-        if (t != null) {
-            int i = t.indexOf("prev=");
-            if (i >= 0) {
-                int[] c = codes(t.substring(i + 5));
-                if (c != null) {
-                    p = c;
-                }
+        String string = Trip.readFile(MUSIC_CODES);
+        int[] nArray = new int[]{5, 49};
+        int[] nArray2 = new int[]{18};
+        if (string != null) {
+            int[] nArray3;
+            int n = string.indexOf("prev=");
+            if (n >= 0 && (nArray3 = Menu.codes(string.substring(n + 5))) != null) {
+                nArray = nArray3;
             }
-            i = t.indexOf("next=");
-            if (i >= 0) {
-                int[] c = codes(t.substring(i + 5));
-                if (c != null) {
-                    n = c;
-                }
+            if ((n = string.indexOf("next=")) >= 0 && (nArray3 = Menu.codes(string.substring(n + 5))) != null) {
+                nArray2 = nArray3;
             }
         }
-        musicPrev = p;
-        musicNext = n;
+        musicPrev = nArray;
+        musicNext = nArray2;
     }
 
-    /* 1.0.1-beta3b, HMI event thread: a steering wheel key other than the
-     * roller and the list button. 1 keep it from the HMI, 0 let it go, -1 not
-     * a music key (the caller logs it). Press and release always stay a
-     * pair: a release goes where its press went. */
-    private static int musicKey(int code, int id) {
-        long now = System.currentTimeMillis();
-        String what = null;
-        int r;
-        synchronized (M) {
-            musicSettings(now);
-            boolean prev = has(musicPrev, code);
-            boolean next = has(musicNext, code);
-            if (!prev && !next) {
-                if (musicKept >= 0 && has(musicNext, musicKept) && has(PTT_FOLLOW, code)) {
-                    return 1;   // long / double press of the kept voice button
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    private static int musicKey(int n, int n2) {
+        int n3;
+        long l = System.currentTimeMillis();
+        String string = null;
+        Object object = M;
+        synchronized (object) {
+            Menu.musicSettings(l);
+            boolean bl = Menu.has(musicPrev, n);
+            boolean bl2 = Menu.has(musicNext, n);
+            if (!bl && !bl2) {
+                if (musicKept >= 0 && Menu.has(musicNext, musicKept) && Menu.has(PTT_FOLLOW, n)) {
+                    return 1;
                 }
                 return -1;
             }
-            if (id == ID_PRESS) {
-                boolean on = !musicOff && want && enabled() && Bt.clusterOnNav();
-                musicKept = on ? code : -1;
-                r = on ? 1 : 0;
-            } else if (id == ID_RELEASE) {
-                if (musicKept == code) {
+            if (n2 == 10401) {
+                boolean bl3 = !musicOff && want && Menu.enabled() && Bt.clusterOnNav();
+                musicKept = bl3 ? n : -1;
+                n3 = bl3 ? 1 : 0;
+            } else if (n2 == 10402) {
+                if (musicKept == n) {
                     musicKept = -1;
-                    r = 1;
-                    what = prev ? "previous" : "next";
+                    n3 = 1;
+                    string = bl ? "previous" : "next";
                 } else {
-                    r = 0;
+                    n3 = 0;
                 }
             } else {
-                r = musicKept == code ? 1 : 0;
+                n3 = musicKept == n ? 1 : 0;
             }
         }
-        if (what != null) {
-            boolean ok = Bt.track(what.equals("next"));
-            StringBuffer b = new StringBuffer("music key ");
-            b.append(code).append(": ").append(what).append(" track").append(ok ? "" : " - no HMI access");
-            log(b.toString());
+        if (string != null) {
+            boolean bl = Bt.track(string.equals("next"));
+            StringBuffer stringBuffer = new StringBuffer("music key ");
+            stringBuffer.append(n).append(": ").append(string).append(" track").append(bl ? "" : " - no HMI access");
+            Menu.log(stringBuffer.toString());
         }
-        return r;
+        return n3;
     }
 
-    /* From the HMI event filter, for every event. True: keep it from the HMI. */
-    static boolean filter(Object payload) {
-        if (!(payload instanceof KeyEvent)) {
-            return false;
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    static boolean filter(Object object) {
+        if (!(object instanceof KeyEvent)) {
+            return Ext.other(object);
         }
-        KeyEvent k = (KeyEvent) payload;
-        int id = k.getID();
-        if (k.getKeyCode() == BACK_CODE && k.getKeySource() == ROLLER_SOURCE
-            && (id == ID_PRESS || id == ID_RELEASE)) {
-            return backKey(id);
+        KeyEvent keyEvent = (KeyEvent)object;
+        if (Ext.key(keyEvent)) {
+            return true;
         }
-        if (k.getKeySource() == ROLLER_SOURCE && k.getKeyCode() != ROLLER_CODE && k.getKeyCode() != BACK_CODE) {
-            if (musicKey(k.getKeyCode(), id) == 1) {
-                return true;   // otherwise noted below and passed on, as before
-            }
+        int n = keyEvent.getID();
+        if (keyEvent.getKeyCode() == 19 && keyEvent.getKeySource() == 4 && (n == 10401 || n == 10402)) {
+            return Menu.backKey(n);
         }
-        if (k.getKeyCode() != ROLLER_CODE || k.getKeySource() != ROLLER_SOURCE) {
-            // P5a: other keys only noted, never kept from the HMI. beta2: only
-            // steering wheel keys (MMI knob and console buttons filled the log)
-            if (k.getKeySource() == ROLLER_SOURCE && otherLogged < 100) {
-                otherLogged++;
-                StringBuffer o = new StringBuffer(64);
-                o.append("other key id=").append(id)
-                    .append(" code=").append(k.getKeyCode()).append(" source=").append(k.getKeySource());
-                synchronized (M) {
-                    o.append(want ? " (menu shown)" : " (map)");
+        if (keyEvent.getKeySource() == 4 && keyEvent.getKeyCode() != 20 && keyEvent.getKeyCode() != 19 && Menu.musicKey(keyEvent.getKeyCode(), n) == 1) {
+            return true;
+        }
+        if (keyEvent.getKeyCode() != 20 || keyEvent.getKeySource() != 4) {
+            if (keyEvent.getKeySource() == 4 && otherLogged < 100) {
+                ++otherLogged;
+                StringBuffer stringBuffer = new StringBuffer(64);
+                stringBuffer.append("other key id=").append(n).append(" code=").append(keyEvent.getKeyCode()).append(" source=").append(keyEvent.getKeySource());
+                Object object2 = M;
+                synchronized (object2) {
+                    stringBuffer.append(want ? " (menu shown)" : " (map)");
                 }
-                log(o.toString());
+                Menu.log(stringBuffer.toString());
             }
             return false;
         }
-        if (id != ID_PRESS && id != ID_RELEASE && id != ID_WHEEL) {
+        if (n != 10401 && n != 10402 && n != 10403) {
             return false;
         }
-        int direction = -1;
-        if (id == ID_WHEEL) {
-            direction = ((WheelButtonEvent) k).getDirection();
+        int n2 = -1;
+        if (n == 10403) {
+            n2 = ((WheelButtonEvent)keyEvent).getDirection();
         }
-        boolean enabled = enabled();
-        long now = System.currentTimeMillis();
-        boolean keep = false;
-        String what = null;
-        long dur = -1;
-        // P6h: our menu (and the DPF warning) is seen only on the cluster's NAV
-        // tab; on Media, Phone... the roller stays the HMI's (and BT's)
-        boolean nav = Bt.clusterOnNav();
-        synchronized (M) {
-            if (!enabled) {
+        boolean bl = Menu.enabled();
+        long l = System.currentTimeMillis();
+        boolean bl2 = false;
+        String string = null;
+        long l2 = -1L;
+        boolean bl3 = Bt.clusterOnNav();
+        Object object3 = M;
+        synchronized (object3) {
+            if (!bl) {
                 if (want) {
                     want = false;
-                    what = "menu disabled: back to the map";
+                    string = "menu disabled: back to the map";
                 }
                 pressKept = false;
-                pressAt = 0;
-            } else if (!nav) {
+                pressAt = 0L;
+            } else if (!bl3) {
                 pressKept = false;
-                pressAt = 0;
+                pressAt = 0L;
             } else if (warnShown) {
-                // DPF warning on the cluster: a click hides it, nothing else
-                if (id == ID_PRESS) {
-                    pressAt = now;
+                if (n == 10401) {
+                    pressAt = l;
                     pressKept = true;
-                    keep = true;
-                } else if (id == ID_RELEASE) {
-                    keep = pressKept;
+                    bl2 = true;
+                } else if (n == 10402) {
+                    bl2 = pressKept;
                     pressKept = false;
-                    pressAt = 0;
-                    warnDismissed = true;
-                    waitDismissed = waitShown;
-                    regenStartDismissed = regenStartShown;
-                    lostDismissed = lostShown;
-                    what = waitShown ? "waiting window hidden" : "DPF warning hidden";
-                } else {
-                    keep = true;
-                }
-            } else {
-                if (id == ID_PRESS) {
-                    pressAt = now;
-                    pressKept = want;
-                    keep = want;
-                    if (want) {
-                        lastActivity = now;
-                    }
-                } else if (id == ID_RELEASE) {
-                    dur = pressAt == 0 ? 0 : now - pressAt;
-                    pressAt = 0;
-                    if (pressKept) {
-                        pressKept = false;
-                        keep = true;
-                        lastActivity = now;
-                        if (dur >= HOLD_MS) {
-                            want = false;
-                            Game.stop();
-                            what = "hold in menu: back to the map";
+                    long l3 = pressAt == 0L ? 0L : l - pressAt;
+                    pressAt = 0L;
+                    if (remShown && remIdx >= 0) {
+                        if (l3 >= 800L) {
+                            Remind.later(remIdx);
                         } else {
-                            what = click();
+                            Remind.done(remIdx);
                         }
-                    } else if (dur > 0 && openOnHold() && dur < OPEN_HOLD_MS) {
-                        // 1.0.1 (GEM option): only a hold over 1 s opens the menu,
-                        // a click stays with the map
-                        what = "click on the map: left to the map (menu opens on hold)";
-                    } else if (dur > 0) {
-                        // beta5: a click on the NAV map opens the menu (the stock
-                        // HMI does nothing with it there); holding still works too
-                        want = true;
-                        resume();
-                        lastActivity = now;
-                        what = dur >= HOLD_MS ? "hold on the map: back where it was left"
-                                : "click on the map: back where it was left";
+                        remAsked = remIdx;
+                        remDue = -1;
+                        remCheckAt = 0L;
+                        string = l3 >= 800L ? "reminder put off" : "reminder confirmed";
+                    } else {
+                        warnDismissed = true;
+                        waitDismissed = waitShown;
+                        setupDismissed = setupDismissed || setupShown;
+                        regenStartDismissed = regenStartShown;
+                        lostDismissed = lostShown;
+                        string = setupShown ? "set-up window hidden" : (waitShown ? "waiting window hidden" : "DPF warning hidden");
                     }
-                } else if (want) {
-                    keep = true;
-                    lastActivity = now;
-                    what = wheel(direction == 0 ? -1 : 1);
+                } else {
+                    bl2 = true;
                 }
+            } else if (n == 10401) {
+                pressAt = l;
+                pressKept = want;
+                bl2 = want;
+                if (want) {
+                    lastActivity = l;
+                }
+            } else if (n == 10402) {
+                l2 = pressAt == 0L ? 0L : l - pressAt;
+                pressAt = 0L;
+                if (pressKept) {
+                    pressKept = false;
+                    bl2 = true;
+                    lastActivity = l;
+                    if (l2 >= 700L) {
+                        want = false;
+                        if (!Ext.gameActive()) {
+                            Game.stop();
+                        }
+                        string = "hold in menu: back to the map";
+                    } else {
+                        string = Menu.click();
+                    }
+                } else if (l2 > 0L && Menu.openOnHold() && l2 < 1000L) {
+                    string = "click on the map: left to the map (menu opens on hold)";
+                } else if (l2 > 0L) {
+                    want = true;
+                    Menu.resume();
+                    lastActivity = l;
+                    string = l2 >= 700L ? "hold on the map: back where it was left" : "click on the map: back where it was left";
+                }
+            } else if (want) {
+                bl2 = true;
+                lastActivity = l;
+                string = Menu.wheel(n2 == 0 ? -1 : 1);
             }
             M.notifyAll();
         }
-        StringBuffer b = new StringBuffer(96);
-        b.append(id == ID_PRESS ? "press" : id == ID_RELEASE ? "release" : "step");
-        if (id == ID_WHEEL) {
-            b.append(" dir=").append(direction);
+        object3 = new StringBuffer(96);
+        ((StringBuffer)object3).append(n == 10401 ? "press" : (n == 10402 ? "release" : "step"));
+        if (n == 10403) {
+            ((StringBuffer)object3).append(" dir=").append(n2);
         }
-        if (dur >= 0) {
-            b.append(" held=").append(dur).append("ms");
+        if (l2 >= 0L) {
+            ((StringBuffer)object3).append(" held=").append(l2).append("ms");
         }
-        b.append(keep ? " KEPT" : " passed");
-        if (!nav) {
-            b.append(" (cluster not on NAV)");
+        ((StringBuffer)object3).append(bl2 ? " KEPT" : " passed");
+        if (!bl3) {
+            ((StringBuffer)object3).append(" (cluster not on NAV)");
         }
-        if (what != null) {
-            b.append(" | ").append(what);
+        if (string != null) {
+            ((StringBuffer)object3).append(" | ").append(string);
         }
-        log(b.toString());
-        if (id == ID_WHEEL && !keep) {
-            Bt.roller(payload, direction);   // P6f: BT track change on the cluster's Media tab
+        Menu.log(((StringBuffer)object3).toString());
+        if (n == 10403 && !bl2) {
+            Bt.roller(object, n2);
         }
-        return keep;
+        return bl2;
     }
 
-    /* List button: kept from the HMI while the menu shows (press and its
-     * release as a pair), back one level on the release. */
-    private static boolean backKey(int id) {
-        boolean enabled = enabled();
-        long now = System.currentTimeMillis();
-        boolean keep;
-        String what = null;
-        synchronized (M) {
-            if (id == ID_PRESS) {
-                backKept = enabled && (want || warnShown) && Bt.clusterOnNav();
-                keep = backKept;
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    private static boolean backKey(int n) {
+        boolean bl;
+        boolean bl2 = Menu.enabled();
+        long l = System.currentTimeMillis();
+        String string = null;
+        Object object = M;
+        synchronized (object) {
+            if (n == 10401) {
+                bl = backKept = bl2 && (want || warnShown) && Bt.clusterOnNav();
             } else {
-                keep = backKept;
+                bl = backKept;
                 if (backKept && warnShown) {
                     backKept = false;
                     warnDismissed = true;
                     waitDismissed = waitShown;
+                    setupDismissed = setupDismissed || setupShown;
                     regenStartDismissed = regenStartShown;
                     lostDismissed = lostShown;
-                    what = waitShown ? "waiting window hidden" : "DPF warning hidden";
+                    string = setupShown ? "set-up window hidden" : (waitShown ? "waiting window hidden" : "DPF warning hidden");
                 } else if (backKept) {
                     backKept = false;
-                    lastActivity = now;
-                    what = back();
+                    lastActivity = l;
+                    string = Menu.back();
                 }
             }
             M.notifyAll();
         }
-        StringBuffer b = new StringBuffer(48);
-        b.append("list button ").append(id == ID_PRESS ? "press" : "release");
-        b.append(keep ? " KEPT" : " passed");
-        if (what != null) {
-            b.append(" | ").append(what);
+        object = new StringBuffer(48);
+        ((StringBuffer)object).append("list button ").append(n == 10401 ? "press" : "release");
+        ((StringBuffer)object).append(bl ? " KEPT" : " passed");
+        if (string != null) {
+            ((StringBuffer)object).append(" | ").append(string);
         }
-        log(b.toString());
-        return keep;
+        Menu.log(((StringBuffer)object).toString());
+        return bl;
     }
 
-    /* One level back, HMI event thread, caller holds M. */
     private static String back() {
-        if (view == MAIN) {
+        if (view == 0) {
             want = false;
-            Game.stop();
+            if (!Ext.gameActive()) {
+                Game.stop();
+            }
             return "back: map";
         }
-        if (view == ENGINE && statsAsk) {
+        if (view == 1 && statsAsk) {
             statsAsk = false;
             return "back: statistics reset cancelled";
         }
-        if (view == ENGINE || view == GAMES) {
-            view = MAIN;
+        if (view == 1 || view == 2) {
+            view = 0;
             return "back: main screen";
         }
-        if (view == PERF) {
-            if (perfLevel == Screen.P_MENU) {
-                view = MAIN;
+        if (view == 6) {
+            if (perfLevel == 0) {
+                view = 0;
                 return "back: main screen";
             }
-            if (perfLevel == Screen.P_RUN) {
+            if (perfLevel == 1) {
                 perfCmd = 2;
             }
-            perfSel = perfLevel == Screen.P_CONFIRM ? 1 : 0;
-            perfLevel = Screen.P_MENU;
+            perfSel = perfLevel == 2 ? 1 : 0;
+            perfLevel = 0;
             return "back: performance menu";
         }
-        if (view == TETRIS) {
+        if (view == 3) {
             if (Game.running()) {
-                Game.pause();   // beta3b: the list button pauses, a second one leaves
+                Game.pause();
                 return "back: game paused";
             }
             Game.stop();
-            view = GAMES;
+            view = 2;
             return "back: games list";
         }
-        if (view == BALL) {
+        if (view == 8) {
             if (Ball.running()) {
                 Ball.pause();
                 return "back: game paused";
             }
             Ball.stop();
-            view = GAMES;
+            view = 2;
             return "back: games list";
         }
-        if (view == SET) {
+        if (view == 4) {
             if (listLevel >= 1) {
                 listLevel = 0;
                 listSel = listSub;
                 return "back: settings list";
             }
-            view = MAIN;
+            view = 0;
             return "back: main screen";
         }
-        // fault codes
-        if (errLevel == Screen.E_MODULES) {
-            view = MAIN;
+        if (errLevel == 0) {
+            view = 0;
             return "back: main screen";
         }
-        if (errLevel == Screen.E_CODES) {
-            errLevel = Screen.E_MODULES;
+        if (errLevel == 1) {
+            errLevel = 0;
             errSel = errMod;
             return "back: modules";
         }
-        if (errLevel == Screen.E_DETAIL) {
-            errLevel = Screen.E_CODES;
+        if (errLevel == 2) {
+            errLevel = 1;
             errSel = errCode;
             return "back: codes";
         }
-        if (errLevel == Screen.E_CONFIRM) {
-            errLevel = Screen.E_MODULES;
-            errSel = Screen.E_ROW_CLEAR;
+        if (errLevel == 3) {
+            errLevel = 0;
+            errSel = 6;
             return "back: clear cancelled";
         }
-        if (Dtc.clearState() == Dtc.CLR_RUNNING || clearWanted) {
+        if (Dtc.clearState() == 1 || clearWanted) {
             return "back: still clearing";
         }
         Dtc.clearSeen();
-        errLevel = Screen.E_MODULES;
+        errLevel = 0;
         errSel = 0;
         return "back: modules";
     }
 
-    /* Short click, HMI event thread, caller holds M. */
     private static String click() {
-        if (view == MAIN) {
-            if (mainIdx == Screen.M_CAR) {
-                view = ENGINE;
+        if (view == 0) {
+            if (mainIdx == 0) {
+                view = 1;
                 carSub = 0;
                 statsAsk = false;
-            } else if (mainIdx == Screen.M_PERF) {
-                view = PERF;
-                perfLevel = Screen.P_MENU;
+            } else if (mainIdx == 1) {
+                view = 6;
+                perfLevel = 0;
                 perfSel = 0;
-            } else if (mainIdx == Screen.M_ERR) {
-                view = ERR;
-                errLevel = Screen.E_MODULES;
+            } else if (mainIdx == 2) {
+                view = 5;
+                errLevel = 0;
                 errSel = 0;
                 readWanted = !Dtc.reading();
-            } else if (mainIdx == Screen.M_GAMES) {
-                view = GAMES;
+            } else if (mainIdx == 3) {
+                view = 2;
                 gamesSel = 0;
             } else {
-                view = SET;
+                view = 4;
                 listLevel = 0;
                 listSel = 0;
             }
             return "click: open";
         }
-        if (view == ENGINE && statsAsk) {
+        if (view == 1 && statsAsk) {
             statsAsk = false;
             if (statsSel == 1) {
                 Trip.reset();
@@ -684,85 +662,84 @@ final class Menu {
             }
             return "click: statistics reset cancelled";
         }
-        if (view == ENGINE && carSub == Screen.CAR_STATS) {
-            statsAsk = true;   // beta3: the button under the statistics
+        if (view == 1 && carSub == 2) {
+            statsAsk = true;
             statsSel = 0;
             return "click: reset the statistics?";
         }
-        if (view == ENGINE) {
-            view = MAIN;
+        if (view == 1) {
+            view = 0;
             return "click: back to the main screen";
         }
-        if (view == ERR) {
-            return errClick();
+        if (view == 5) {
+            return Menu.errClick();
         }
-        if (view == PERF) {
-            return perfClick();
+        if (view == 6) {
+            return Menu.perfClick();
         }
-        if (view == GAMES) {
+        if (view == 2) {
             if (gamesSel == 0) {
-                view = TETRIS;
+                view = 3;
                 tetrisSel = 0;
                 return "click: Tetris";
             }
             if (gamesSel == 1 || gamesSel == 2) {
-                view = BALL;
-                Ball.select(gamesSel == 1 ? Ball.ARKANOID : Ball.PONG);
+                view = 8;
+                Ball.select(gamesSel == 1 ? 0 : 1);
                 tetrisSel = 0;
                 return gamesSel == 1 ? "click: Arkanoid" : "click: Pong";
             }
-            view = MAIN;
+            view = 0;
             return "click: back to the main screen";
         }
-        if (view == BALL) {
+        if (view == 8) {
             if (Ball.running()) {
                 Ball.click();
                 return "click: launch";
             }
             if (Ball.paused()) {
-                if (driving()) {
+                if (Menu.driving()) {
                     return "click: still driving, game stays paused";
                 }
                 Ball.resume();
                 return "click: game resumed";
             }
             if (tetrisSel == 0) {
-                if (driving()) {
+                if (Menu.driving()) {
                     return "click: no game while driving";
                 }
                 Ball.start();
                 return "click: game start";
             }
-            if (tetrisSel == 1) {   // beta4: ball style, cycles wheel - turbo - glow
-                Settings.set(Settings.BALLSTYLE, (Settings.get(Settings.BALLSTYLE) + 1) % Settings.COUNT[Settings.BALLSTYLE]);
+            if (tetrisSel == 1) {
+                Settings.set(3, (Settings.get(3) + 1) % Settings.COUNT[3]);
                 return "click: ball style";
             }
-            view = GAMES;
+            view = 2;
             return "click: back to the games list";
         }
-        if (view == TETRIS) {
+        if (view == 3) {
             if (Game.running()) {
                 Game.click();
                 return "click: rotate";
             }
             if (Game.paused()) {
-                if (driving()) {
+                if (Menu.driving()) {
                     return "click: still driving, game stays paused";
                 }
                 Game.resume();
                 return "click: game resumed";
             }
             if (tetrisSel == 0) {
-                if (driving()) {
+                if (Menu.driving()) {
                     return "click: no game while driving";
                 }
                 Game.click();
                 return "click: game start";
             }
-            view = GAMES;
+            view = 2;
             return "click: back to the games list";
         }
-        // settings
         if (listLevel == 2) {
             listLevel = 0;
             listSel = listSub;
@@ -770,10 +747,10 @@ final class Menu {
         }
         if (listLevel == 0) {
             if (listSel >= 4) {
-                view = MAIN;
+                view = 0;
                 return "settings: back to the main screen";
             }
-            if (listSel == 3) {   // 1.0.1: About
+            if (listSel == 3) {
                 listSub = 3;
                 listLevel = 2;
                 listSel = 0;
@@ -793,116 +770,159 @@ final class Menu {
         return "settings: chosen";
     }
 
-    /* Back into the menu where it was left (no screen half way through
-     * something: a run, a question, a result -> that screen's start);
-     * caller holds M. */
     private static void resume() {
-        loadLast();
-        if (view == PERF) {
-            perfLevel = Screen.P_MENU;
+        Menu.loadLast();
+        if (view == 6) {
+            perfLevel = 0;
             perfSel = 0;
-        } else if (view == ERR) {
-            if (errLevel >= Screen.E_CONFIRM) {
-                if (errLevel == Screen.E_RESULT) {
+        } else if (view == 5) {
+            if (errLevel >= 3) {
+                if (errLevel == 4) {
                     Dtc.clearSeen();
                 }
-                errLevel = Screen.E_MODULES;
+                errLevel = 0;
                 errSel = 0;
             }
-        } else if (view == TETRIS || view == BALL) {
+        } else if (view == 3 || view == 8) {
             tetrisSel = 0;
-        } else if (view == SET && listLevel == 2) {
+        } else if (view == 4 && listLevel == 2) {
             listLevel = 0;
             listSel = 3;
-        } else if (view == SET && listLevel == 1) {
+        } else if (view == 4 && listLevel == 1) {
             listSel = Settings.get(listSub);
         }
     }
 
-    /* The place from LAST, once per start; caller holds M. */
     private static void loadLast() {
         if (lastLoaded) {
             return;
         }
         lastLoaded = true;
-        String text = Trip.readFile(LAST);
-        if (text == null) {
+        String string = Trip.readFile(LAST);
+        if (string == null) {
             return;
         }
-        int[] v = {-1, -1, -1, -1, -1};
-        Trip.readKeys(text, LAST_KEYS, v);
-        if (v[0] < MAIN || v[0] > BALL || v[0] == WARN) {
+        int[] nArray = new int[]{-1, -1, -1, -1, -1};
+        Trip.readKeys(string, LAST_KEYS, nArray);
+        if (nArray[0] < 0 || nArray[0] > 8 || nArray[0] == 7) {
             return;
         }
-        view = v[0] == TETRIS || v[0] == BALL ? GAMES : v[0];
-        if (v[1] >= 0 && v[1] < Screen.MAINS) {
-            mainIdx = v[1];
+        int n = view = nArray[0] == 3 || nArray[0] == 8 ? 2 : nArray[0];
+        if (nArray[1] >= 0 && nArray[1] < 5) {
+            mainIdx = nArray[1];
         }
-        if (v[2] >= 0 && v[2] < Screen.CAR_PAGES) {
-            carSub = Screen.carShown(v[2]) ? v[2] : Screen.CAR_ENGINE;
+        if (nArray[2] >= 0 && nArray[2] < 5) {
+            int n2 = carSub = Screen.carShown(nArray[2]) ? nArray[2] : 0;
         }
-        if (v[3] >= 0 && v[3] < 4) {
-            gamesSel = v[3];
+        if (nArray[3] >= 0 && nArray[3] < 4) {
+            gamesSel = nArray[3];
         }
-        if (v[4] >= 0 && v[4] < 3) {
+        if (nArray[4] >= 0 && nArray[4] < 3) {
             listLevel = 0;
-            listSel = v[4];
+            listSel = nArray[4];
         }
-        errLevel = Screen.E_MODULES;
+        errLevel = 0;
         errSel = 0;
-        perfLevel = Screen.P_MENU;
-        lastSaved = lastLine();
+        perfLevel = 0;
+        lastSaved = Menu.lastLine();
     }
 
-    /* The place as a LAST line; caller holds M. */
     private static String lastLine() {
-        StringBuffer b = new StringBuffer(48);
-        b.append("view=").append(view).append(" main=").append(mainIdx).append(" car=").append(carSub)
-            .append(" games=").append(gamesSel).append(" set=").append(listLevel >= 1 ? listSub : listSel);
-        return b.toString();
+        StringBuffer stringBuffer = new StringBuffer(48);
+        stringBuffer.append("view=").append(view).append(" main=").append(mainIdx).append(" car=").append(carSub).append(" games=").append(gamesSel).append(" set=").append(listLevel >= 1 ? listSub : listSel);
+        return stringBuffer.toString();
     }
 
-    /* Probe thread: writes LAST when the place changed. */
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
     private static void saveLast() {
-        String line;
-        synchronized (M) {
+        String string;
+        Object object = M;
+        synchronized (object) {
             if (!lastLoaded) {
                 return;
             }
-            line = lastLine();
-            if (line.equals(lastSaved)) {
+            string = Menu.lastLine();
+            if (string.equals(lastSaved)) {
                 return;
             }
-            lastSaved = line;
+            lastSaved = string;
         }
-        FileOutputStream f = null;
+        object = null;
         try {
-            f = new FileOutputStream(LAST);
-            f.write(line.getBytes());
-            f.write('\n');
-        } catch (Throwable t) {
-            log("last.txt not written");
-        } finally {
-            if (f != null) {
+            object = new FileOutputStream(LAST);
+            ((FileOutputStream)object).write(string.getBytes());
+            ((FileOutputStream)object).write(10);
+        }
+        catch (Throwable throwable) {
+            Menu.log("last.txt not written");
+        }
+        finally {
+            if (object != null) {
                 try {
-                    f.close();
-                } catch (Throwable t) {
-                    // ignore
+                    ((FileOutputStream)object).close();
                 }
+                catch (Throwable throwable) {}
             }
         }
     }
 
-    /* True while a performance run is armed on the cluster; caller holds M. */
-    private static boolean perfArmed() {
-        return want && view == PERF && perfLevel == Screen.P_RUN;
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    static void askDtc(boolean bl) {
+        Object object = M;
+        synchronized (object) {
+            if (bl) {
+                clearWanted = true;
+                clearModule = -1;
+                clearModule = -1;
+            } else {
+                readWanted = !Dtc.reading();
+            }
+        }
     }
 
-    /* Click on the performance view; caller holds M. */
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    static void askDtcClear(int n) {
+        Object object = M;
+        synchronized (object) {
+            clearWanted = true;
+            clearModule = n;
+        }
+    }
+
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    static void askPerf(int n) {
+        Object object = M;
+        synchronized (object) {
+            perfCmd = n;
+        }
+    }
+
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    static void askTripReset() {
+        Object object = M;
+        synchronized (object) {
+            tripResetWanted = true;
+        }
+    }
+
+    private static boolean perfArmed() {
+        return want && view == 6 && perfLevel == 1;
+    }
+
     private static String perfClick() {
-        if (perfLevel == Screen.P_MENU) {
+        if (perfLevel == 0) {
             if (perfSel == 0) {
-                perfLevel = Screen.P_RUN;
+                perfLevel = 1;
                 perfCmd = 1;
                 return "performance: armed";
             }
@@ -910,755 +930,900 @@ final class Menu {
                 if (!Perf.anyRecord()) {
                     return "performance: no records to clear";
                 }
-                perfLevel = Screen.P_CONFIRM;
+                perfLevel = 2;
                 perfSel = 0;
                 return "performance: clear asked";
             }
-            view = MAIN;
+            view = 0;
             return "performance: back to the main screen";
         }
-        if (perfLevel == Screen.P_RUN) {
-            int st = Perf.state();
-            if (st == Perf.DONE || st == Perf.NO_ESP) {
+        if (perfLevel == 1) {
+            int n = Perf.state();
+            if (n == 4 || n == 5) {
                 perfCmd = 1;
                 return "performance: new run";
             }
             perfCmd = 2;
-            perfLevel = Screen.P_MENU;
+            perfLevel = 0;
             perfSel = 0;
             return "performance: cancelled";
         }
-        // confirm
         if (perfSel == 1) {
             Perf.clearRecords();
-            perfLevel = Screen.P_MENU;
+            perfLevel = 0;
             perfSel = 0;
             return "performance: records CLEARED";
         }
-        perfLevel = Screen.P_MENU;
+        perfLevel = 0;
         perfSel = 1;
         return "performance: clear cancelled";
     }
 
-    /* Click on the fault codes view; caller holds M. */
     private static String errClick() {
-        boolean busy = Dtc.reading() || Dtc.clearState() == Dtc.CLR_RUNNING;
-        if (errLevel == Screen.E_MODULES) {
-            if (errSel < Dtc.MODULES) {
+        boolean bl;
+        boolean bl2 = bl = Dtc.reading() || Dtc.clearState() == 1;
+        if (errLevel == 0) {
+            if (errSel < 5) {
                 if (Dtc.count(errSel) == 0) {
                     return "faults: nothing to open";
                 }
                 errMod = errSel;
-                errLevel = Screen.E_CODES;
+                errLevel = 1;
                 errSel = 0;
                 return "faults: module opened";
             }
-            if (errSel == Screen.E_ROW_READ) {
-                if (busy) {
+            if (errSel == 5) {
+                if (bl) {
                     return "faults: busy";
                 }
                 readWanted = true;
                 return "faults: read";
             }
-            if (errSel == Screen.E_ROW_CLEAR) {
-                if (busy || !Screen.standing()) {
+            if (errSel == 6) {
+                if (bl || !Screen.standing()) {
                     return "faults: clearing not possible now";
                 }
-                errLevel = Screen.E_CONFIRM;
+                errLevel = 3;
                 errSel = 0;
                 return "faults: clear asked";
             }
-            view = MAIN;
+            view = 0;
             return "faults: back to the main screen";
         }
-        if (errLevel == Screen.E_CODES) {
+        if (errLevel == 1) {
             int n = Dtc.count(errMod);
             if (errSel >= n) {
-                errLevel = Screen.E_MODULES;
+                errLevel = 0;
                 errSel = errMod;
                 return "faults: back to the modules";
             }
             errCode = errSel;
-            errLevel = Screen.E_DETAIL;
+            errLevel = 2;
             return "faults: code opened";
         }
-        if (errLevel == Screen.E_DETAIL) {
-            errLevel = Screen.E_CODES;
+        if (errLevel == 2) {
+            errLevel = 1;
             errSel = errCode;
             return "faults: back to the codes";
         }
-        if (errLevel == Screen.E_CONFIRM) {
-            if (errSel == 1 && Screen.standing() && !busy) {
+        if (errLevel == 3) {
+            if (errSel == 1 && Screen.standing() && !bl) {
                 clearWanted = true;
-                errLevel = Screen.E_RESULT;
+                clearModule = -1;
+                errLevel = 4;
                 return "faults: CLEAR confirmed";
             }
-            errLevel = Screen.E_MODULES;
-            errSel = Screen.E_ROW_CLEAR;
+            errLevel = 0;
+            errSel = 6;
             return "faults: clear cancelled";
         }
-        // result
-        if (Dtc.clearState() == Dtc.CLR_RUNNING || clearWanted) {
+        if (Dtc.clearState() == 1 || clearWanted) {
             return "faults: still clearing";
         }
         Dtc.clearSeen();
-        errLevel = Screen.E_MODULES;
+        errLevel = 0;
         errSel = 0;
         return "faults: back to the modules";
     }
 
-    /* Roller step (d = -1 up, 1 down), HMI event thread, caller holds M. */
-    private static String wheel(int d) {
-        if (view == MAIN) {
-            mainIdx = (mainIdx + d + Screen.MAINS) % Screen.MAINS;
-            return d < 0 ? "roller up: main screen" : "roller down: main screen";
+    private static String wheel(int n) {
+        if (view == 0) {
+            mainIdx = (mainIdx + n + 5) % 5;
+            return n < 0 ? "roller up: main screen" : "roller down: main screen";
         }
-        if (view == ENGINE && statsAsk) {
-            statsSel = clamp(statsSel + d, 2);
+        if (view == 1 && statsAsk) {
+            statsSel = Menu.clamp(statsSel + n, 2);
             return "roller: statistics reset question";
         }
-        if (view == ENGINE) {
-            for (int i = 0; i < Screen.CAR_PAGES; i++) {
-                carSub = (carSub + d + Screen.CAR_PAGES) % Screen.CAR_PAGES;
-                if (Screen.carShown(carSub)) {
-                    break;   // beta2/beta3: pages not shown are skipped (DPF, battery)
-                }
+        if (view == 1) {
+            for (int i = 0; i < 5 && !Screen.carShown(carSub = (carSub + n + 5) % 5); ++i) {
             }
-            return d < 0 ? "roller up: vehicle data page" : "roller down: vehicle data page";
+            return n < 0 ? "roller up: vehicle data page" : "roller down: vehicle data page";
         }
-        if (view == GAMES) {
-            gamesSel = clamp(gamesSel + d, 4);
-        } else if (view == BALL) {
+        if (view == 2) {
+            gamesSel = Menu.clamp(gamesSel + n, 4);
+        } else if (view == 8) {
             if (Ball.running()) {
-                Ball.move(d);
+                Ball.move(n);
             } else {
-                tetrisSel = clamp(tetrisSel + d, 3);
+                tetrisSel = Menu.clamp(tetrisSel + n, 3);
             }
-        } else if (view == TETRIS) {
+        } else if (view == 3) {
             if (Game.running()) {
-                Game.move(d);
+                Game.move(n);
             } else {
-                tetrisSel = clamp(tetrisSel + d, 2);
+                tetrisSel = Menu.clamp(tetrisSel + n, 2);
             }
-        } else if (view == SET) {
+        } else if (view == 4) {
             if (listLevel == 2) {
-                return null;   // About: nothing to scroll
+                return null;
             }
-            listSel = clamp(listSel + d, listLevel == 0 ? 5 : Settings.COUNT[listSub] + 1);
-        } else if (view == PERF) {
-            if (perfLevel == Screen.P_MENU) {
-                perfSel = clamp(perfSel + d, 3);
-            } else if (perfLevel == Screen.P_CONFIRM) {
-                perfSel = clamp(perfSel + d, 2);
+            listSel = Menu.clamp(listSel + n, listLevel == 0 ? 5 : Settings.COUNT[listSub] + 1);
+        } else if (view == 6) {
+            if (perfLevel == 0) {
+                perfSel = Menu.clamp(perfSel + n, 3);
+            } else if (perfLevel == 2) {
+                perfSel = Menu.clamp(perfSel + n, 2);
             }
-        } else if (view == ERR) {
-            if (errLevel == Screen.E_MODULES) {
-                errSel = Screen.errRowAt(clamp(Screen.errPosOf(errSel) + d, Screen.errRows()));
-            } else if (errLevel == Screen.E_CODES) {
-                errSel = clamp(errSel + d, Dtc.count(errMod) + 1);
-            } else if (errLevel == Screen.E_DETAIL) {
-                errCode = clamp(errCode + d, Dtc.count(errMod));
-            } else if (errLevel == Screen.E_CONFIRM) {
-                errSel = clamp(errSel + d, 2);
+        } else if (view == 5) {
+            if (errLevel == 0) {
+                errSel = Screen.errRowAt(Menu.clamp(Screen.errPosOf(errSel) + n, Screen.errRows()));
+            } else if (errLevel == 1) {
+                errSel = Menu.clamp(errSel + n, Dtc.count(errMod) + 1);
+            } else if (errLevel == 2) {
+                errCode = Menu.clamp(errCode + n, Dtc.count(errMod));
+            } else if (errLevel == 3) {
+                errSel = Menu.clamp(errSel + n, 2);
             }
         }
         return null;
     }
 
-    private static int clamp(int v, int n) {
-        return v < 0 ? 0 : v > n - 1 ? n - 1 : v;
+    private static int clamp(int n, int n2) {
+        return n < 0 ? 0 : (n > n2 - 1 ? n2 - 1 : n);
     }
 
-    /* The wanted view's arg for Screen; caller holds M. */
     private static int arg() {
-        if (view == MAIN) {
+        if (view == 0) {
             return mainIdx;
         }
-        if (view == GAMES) {
+        if (view == 2) {
             return gamesSel;
         }
-        if (view == ENGINE) {
+        if (view == 1) {
             if (!Screen.carShown(carSub)) {
-                carSub = Screen.CAR_ENGINE;   // switched to petrol while on the DPF page
+                carSub = 0;
                 statsAsk = false;
             }
-            if (statsAsk && carSub == Screen.CAR_STATS) {
-                return Screen.STATS_ASK + statsSel;
+            if (statsAsk && carSub == 2) {
+                return 16 + statsSel;
             }
             statsAsk = false;
             return carSub;
         }
-        if (view == TETRIS) {
+        if (view == 3) {
             return tetrisSel;
         }
-        if (view == BALL) {
+        if (view == 8) {
             return Ball.mode() * 16 + tetrisSel;
         }
-        if (view == SET) {
+        if (view == 4) {
             return listLevel * 256 + listSub * 16 + listSel;
         }
-        if (view == PERF) {
-            return (perfLevel << 12) | perfSel;
+        if (view == 6) {
+            return perfLevel << 12 | perfSel;
         }
-        if (view == ERR) {
+        if (view == 5) {
             int n = Dtc.count(errMod);
-            if (errLevel == Screen.E_CODES) {
-                errSel = clamp(errSel, n + 1);
-            } else if (errLevel == Screen.E_DETAIL) {
+            if (errLevel == 1) {
+                errSel = Menu.clamp(errSel, n + 1);
+            } else if (errLevel == 2) {
                 if (n == 0) {
-                    errLevel = Screen.E_CODES;
+                    errLevel = 1;
                     errSel = 0;
                 } else {
-                    errCode = clamp(errCode, n);
+                    errCode = Menu.clamp(errCode, n);
                 }
             }
-            int sel = errLevel == Screen.E_DETAIL ? errCode : errSel;
-            return (errLevel << 12) | (errMod << 8) | sel;
+            int n2 = errLevel == 2 ? errCode : errSel;
+            return errLevel << 12 | errMod << 8 | n2;
         }
         return 0;
     }
 
-    /* From the probe thread: bring the cluster to the wanted state. */
-    private static void yieldTouch(long now) {
+    private static void yieldTouch(long l) {
         if (!playerUp) {
-            lastYieldTouch = 0;
+            lastYieldTouch = 0L;
             return;
         }
-        if (lastYieldTouch != 0 && now - lastYieldTouch < 60000L && now >= lastYieldTouch) return;
-        lastYieldTouch = now;
+        if (lastYieldTouch != 0L && l - lastYieldTouch < 60000L && l >= lastYieldTouch) {
+            return;
+        }
+        lastYieldTouch = l;
         try {
-            java.io.File f = new java.io.File(YIELD);
-            if (!f.exists()) {
-                new java.io.FileOutputStream(YIELD).close();
+            File file = new File(YIELD);
+            if (!file.exists()) {
+                new FileOutputStream(YIELD).close();
             } else {
-                f.setLastModified(now);
+                file.setLastModified(l);
             }
-        } catch (Throwable t) {
-            // ignore: an older ClusterMap does not use the file anyway
+        }
+        catch (Throwable throwable) {
+            // empty catch block
         }
     }
 
-    /* rc5: the cockpit's street name box off while our menu is on NAV
-     * (NaviLabel, compiled against the MMI classes; absent: nothing). */
-    private static java.lang.reflect.Method naviSet;
-    private static boolean naviTried;
-
-    private static void naviLabel(boolean on) {
+    private static void naviLabel(boolean bl) {
         if (!naviTried) {
             naviTried = true;
             try {
-                naviSet = Class.forName("local.mibdash.NaviLabel").getMethod("set", new Class[] {Boolean.TYPE});
-            } catch (Throwable t) {
+                naviSet = Class.forName("local.mibdash.NaviLabel").getMethod("set", Boolean.TYPE);
+            }
+            catch (Throwable throwable) {
                 naviSet = null;
-                log(new StringBuffer("navi label: not available: ").append(String.valueOf(t)).toString());   // rc8: never silent
+                Menu.log(new StringBuffer("navi label: not available: ").append(String.valueOf(throwable)).toString());
             }
         }
         if (naviSet != null) {
             try {
-                naviSet.invoke(null, new Object[] {on ? Boolean.TRUE : Boolean.FALSE});
-            } catch (Throwable t) {
+                naviSet.invoke(null, bl ? Boolean.TRUE : Boolean.FALSE);
+            }
+            catch (Throwable throwable) {
                 naviSet = null;
-                log(new StringBuffer("navi label: stopped: ").append(String.valueOf(t)).toString());
+                Menu.log(new StringBuffer("navi label: stopped: ").append(String.valueOf(throwable)).toString());
             }
         }
     }
 
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
     static void service() {
-        int target;
-        int arg;
-        long now = System.currentTimeMillis();
-        boolean doRead;
-        boolean doClear;
-        int doPerf;
-        boolean perfShown;
-        autostart(now);
-        yieldTouch(now);
-        boolean enabledNow = enabled();
-        int spd = Obd.get(Obd.SPD);
-        int regen = Screen.regenKind() == 2 && !Car.petrol() ? 2 : 0;   // only an active regeneration warns; petrol: no DPF
-        boolean regenTest = Sound.service(now);
-        boolean regenSound = false;
-        String warnLog = null;
-        synchronized (M) {
-            doRead = readWanted;
-            doClear = clearWanted;
+        int n;
+        int n2;
+        int n3;
+        long l;
+        int n4;
+        int n5;
+        int n6;
+        int n7;
+        boolean bl;
+        int n8;
+        int n9;
+        int n10;
+        boolean bl2;
+        int n11;
+        boolean bl3;
+        boolean bl4;
+        long l2 = System.currentTimeMillis();
+        Menu.autostart(l2);
+        Menu.yieldTouch(l2);
+        boolean bl5 = Menu.enabled();
+        int n12 = Obd.get(5);
+        int n13 = Screen.regenKind() == 2 && !Car.petrol() ? 2 : 0;
+        boolean bl6 = Sound.service(l2);
+        WlanProbe.service(l2);
+        Ext.service(l2);
+        GW.service(l2);
+        MmiClock.service(l2);
+        MmiCar.service(l2);
+        FuelAvg.service(l2);
+        Remind.save();
+        if (l2 - remCheckAt >= 5000L || l2 < remCheckAt) {
+            remCheckAt = l2;
+            remDue = Remind.dueNow();
+        }
+        boolean bl7 = false;
+        boolean bl8 = false;
+        String string = null;
+        Object object = M;
+        synchronized (object) {
+            boolean bl9;
+            boolean bl10;
+            bl4 = readWanted;
+            bl3 = clearWanted;
+            n11 = clearModule;
+            clearModule = -1;
+            bl2 = tripResetWanted;
+            tripResetWanted = false;
             readWanted = false;
             clearWanted = false;
-            doPerf = perfCmd;
+            n10 = perfCmd;
             perfCmd = 0;
-            if (want && !enabled()) {
+            if (want && !Menu.enabled()) {
                 want = false;
             }
-            target = want ? view : -1;
-            arg = arg();
-            perfShown = perfArmed();
-            // DPF warning: regeneration on (seen in the last 90 s), standing 3 s.
-            // rc4: 90 s, not 10 s - the ECU drops the "in progress" bit for
-            // 10-40 s again and again during one regeneration (3.0 TDI, 8.12),
-            // which would flash "finished" at every pause.
-            if (regenTest) {
-                // beta4f: GEM D7 - the whole "regeneration started" (window + sound)
-                regenStartUntil = now + REGEN_START_MS;
+            n9 = want ? view : -1;
+            n8 = Menu.arg();
+            boolean bl11 = bl = Menu.perfArmed() || Ext.perfActive();
+            if (bl6) {
+                regenStartUntil = l2 + 6000L;
                 regenStartDismissed = false;
-                regenSound = true;
-                warnLog = "DPF regeneration started: test from GEM";
+                bl7 = true;
+                string = "DPF regeneration started: test from GEM";
             }
-            if (regen == 2) {
-                // 1.0.1: a new regeneration (none in the last 90 s): short message
-                if (regenSeenAt == 0 || now - regenSeenAt >= 90000L || now < regenSeenAt) {
+            if (n13 == 2) {
+                if (regenSeenAt == 0L || l2 - regenSeenAt >= 90000L || l2 < regenSeenAt) {
                     regenAnnounced = false;
-                    regenActiveMs = 0;
-                    regenLastActive = 0;
+                    regenActiveMs = 0L;
+                    regenLastActive = 0L;
                 }
-                if (regenLastActive != 0 && now > regenLastActive) {
-                    long d = now - regenLastActive;
-                    regenActiveMs += d > 2000L ? 2000L : d;   // a gap counts at most 2 s
+                if (regenLastActive != 0L && l2 > regenLastActive) {
+                    long l3 = l2 - regenLastActive;
+                    regenActiveMs += l3 > 2000L ? 2000L : l3;
                 }
-                regenLastActive = now;
-                if (!regenAnnounced && regenActiveMs >= REGEN_CONFIRM_MS) {
+                regenLastActive = l2;
+                if (!regenAnnounced && regenActiveMs >= 30000L) {
                     regenAnnounced = true;
-                    regenStartUntil = now + REGEN_START_MS;
+                    regenStartUntil = l2 + 6000L;
                     regenStartDismissed = false;
-                    regenSound = enabledNow;
-                    warnLog = "DPF regeneration started (active 30 s): message shown";
+                    bl7 = bl5;
+                    string = "DPF regeneration started (active 30 s): message shown";
                 }
-                regenSeenAt = now;
+                regenSeenAt = l2;
             }
-            boolean regenOn = regenSeenAt != 0 && now - regenSeenAt < 90000L;
-            boolean stopped = spd == 0;
-            if (!stopped) {
-                stoppedSince = 0;
+            n7 = regenSeenAt != 0L && l2 - regenSeenAt < 90000L ? 1 : 0;
+            int n14 = n6 = n12 == 0 ? 1 : 0;
+            if (n6 == 0) {
+                stoppedSince = 0L;
                 warnDismissed = false;
                 warnWas = false;
-                finishedUntil = 0;
-            } else if (stoppedSince == 0) {
-                stoppedSince = now;
+                finishedUntil = 0L;
+            } else if (stoppedSince == 0L) {
+                stoppedSince = l2;
             }
-            boolean show;
-            if (regenOn) {
-                show = stopped && now - stoppedSince >= WARN_STOP_MS && !warnDismissed;
-                if (show) {
+            if (n7 != 0) {
+                int n15 = n5 = n6 != 0 && l2 - stoppedSince >= 3000L && !warnDismissed ? 1 : 0;
+                if (n5 != 0) {
                     warnWas = true;
                 }
                 warnState = 0;
             } else {
-                if (warnWas && stopped && !warnDismissed) {
-                    finishedUntil = now + 6000L;   // "regeneration finished" for a moment
+                if (warnWas && n6 != 0 && !warnDismissed) {
+                    finishedUntil = l2 + 6000L;
                 }
                 warnWas = false;
-                show = now < finishedUntil && stopped && !warnDismissed;
+                n5 = l2 < finishedUntil && n6 != 0 && !warnDismissed ? 1 : 0;
                 warnState = 1;
             }
-            show = show && enabledNow;
-            if (show != dpfWarnShown) {   // beta4: own flag (warnShown also covers the other windows - a tester 18.12: "DPF warning gone" 1086 times while "module lost" showed)
-                dpfWarnShown = show;
-                warnLog = show ? (warnState == 0 ? "DPF warning shown (regeneration, standing)" : "DPF warning: regeneration finished")
-                    : "DPF warning gone";
+            int n16 = n5 = n5 != 0 && bl5 ? 1 : 0;
+            if ((n5 != 0) != dpfWarnShown) {
+                dpfWarnShown = n5 != 0;
+                string = n5 != 0 ? (warnState == 0 ? "DPF warning shown (regeneration, standing)" : "DPF warning: regeneration finished") : "DPF warning gone";
             }
-            // 1.0.1: "regeneration started" for 6 s (also while driving)
-            boolean rstart = !show && enabledNow && now < regenStartUntil && !regenStartDismissed;
-            regenStartShown = rstart;
-            // 1.0.1: no data yet from a module that has been paired before
-            boolean wait = !show && !rstart && target >= 0 && enabledNow && Obd.packets() == 0 && Obd.moduleSeen();
-            if (wait && waitSince == 0) {
-                waitSince = now;
+            n4 = n5 == 0 && bl5 && l2 < regenStartUntil && !regenStartDismissed ? 1 : 0;
+            regenStartShown = n4 != 0;
+            boolean bl12 = bl10 = n5 == 0 && n4 == 0 && n9 >= 0 && bl5 && Obd.packets() == 0 && Obd.moduleSeen();
+            if (bl10 && waitSince == 0L) {
+                waitSince = l2;
             }
-            int waitStep = 0;
-            if (wait) {
-                long w = now - waitSince;
-                waitStep = w < 0 ? 0 : w >= WAIT_GONE_MS ? 2 : w >= WAIT_ENGINE_MS ? 1 : 0;
+            int n17 = 0;
+            if (bl10) {
+                l = l2 - waitSince;
+                n17 = l < 0L ? 0 : (l >= 120000L ? 2 : (l >= 20000L ? 1 : 0));
             }
-            wait = wait && !waitDismissed;
-            // 1.0.1-beta1a: the module was talking in this MMI run and went quiet
-            long lastPk = Obd.lastPacketAt();
-            boolean lost = !show && !rstart && !wait && target >= 0 && enabledNow && Obd.packets() > 0
-                && lastPk > 0 && now - lastPk >= LOST_MS
-                && !Obd.engineEcuOff();   // beta4a: after ignition off the module sleeps on purpose
-            if (!lost) {
+            bl10 = bl10 && !waitDismissed;
+            l = Obd.lastPacketAt();
+            int n18 = n3 = n5 == 0 && n4 == 0 && !bl10 && n9 >= 0 && bl5 && Obd.packets() > 0 && l > 0L && l2 - l >= 5000L && !Obd.engineEcuOff() ? 1 : 0;
+            if (n3 == 0) {
                 lostDismissed = false;
             }
-            if (lost != lostShown && !(lost && lostDismissed)) {
-                warnLog = lost ? "module lost: window shown" : "module lost: window gone (data back)";
+            if (!((n3 != 0) == lostShown || n3 != 0 && lostDismissed)) {
+                string = n3 != 0 ? "module lost: window shown" : "module lost: window gone (data back)";
             }
-            lost = lost && !lostDismissed;
-            lostShown = lost;
-            boolean lostGone = lost && now - lastPk >= WAIT_GONE_MS;
-            if (wait != waitShown) {
-                StringBuffer wb = new StringBuffer(wait ? "waiting for the module: window shown" : "waiting for the module: window gone");
-                if (!wait && Obd.packets() > 0) {
-                    wb.append(" (data after ").append((now - waitSince) / 1000L).append(" s)");
+            n3 = n3 != 0 && !lostDismissed ? 1 : 0;
+            lostShown = n3 != 0;
+            int n19 = n2 = n3 != 0 && l2 - l >= 120000L ? 1 : 0;
+            if (bl10 != waitShown) {
+                StringBuffer stringBuffer = new StringBuffer(bl10 ? "waiting for the module: window shown" : "waiting for the module: window gone");
+                if (!bl10 && Obd.packets() > 0) {
+                    stringBuffer.append(" (data after ").append((l2 - waitSince) / 1000L).append(" s)");
                 }
-                warnLog = wb.toString();
+                string = stringBuffer.toString();
             }
-            waitShown = wait;
-            warnShown = show || wait || rstart || lost;
-            if (show) {
-                target = WARN;
-                arg = warnState;
-            } else if (rstart) {
-                target = WARN;
-                arg = 5;
-            } else if (wait) {
-                target = WARN;
-                arg = 2 + waitStep;
-            } else if (lost) {
-                target = WARN;
-                arg = lostGone ? 4 : 6;
+            waitShown = bl10;
+            int n20 = n = n5 == 0 && n4 == 0 && !bl10 && n3 == 0 && n9 >= 0 && bl5 && Obd.packets() == 0 && !Obd.moduleSeen() ? 1 : 0;
+            if (n != 0 && setupSince == 0L) {
+                setupSince = l2;
+            }
+            int n21 = n = n != 0 && l2 - setupSince >= 15000L && !setupDismissed ? 1 : 0;
+            if ((n != 0) != setupShown) {
+                StringBuffer stringBuffer = new StringBuffer(n != 0 ? "module never paired: set-up window shown" : "set-up window gone");
+                if (n != 0 && WlanProbe.apSsid() == null) {
+                    stringBuffer.append(" (no network name yet)");
+                }
+                if (n == 0 && Obd.packets() > 0) {
+                    stringBuffer.append(" (module connected)");
+                }
+                string = stringBuffer.toString();
+            }
+            setupShown = n != 0;
+            boolean bl13 = bl9 = n5 == 0 && n4 == 0 && !bl10 && n3 == 0 && n == 0 && n9 >= 0 && bl5 && remDue >= 0 && remDue != remAsked;
+            if (bl9 != remShown || bl9 && remDue != remIdx) {
+                string = bl9 ? "reminder shown on the cluster" : "reminder window gone";
+            }
+            remShown = bl9;
+            int n22 = remIdx = bl9 ? remDue : -1;
+            if (bl9 && remSoundFor != remDue) {
+                remSoundFor = remDue;
+                bl8 = true;
+            }
+            if (remDue < 0) {
+                remAsked = -1;
+            }
+            boolean bl14 = warnShown = n5 != 0 || bl10 || n4 != 0 || n3 != 0 || n != 0 || bl9;
+            if (n5 != 0) {
+                n9 = 7;
+                n8 = warnState;
+            } else if (n4 != 0) {
+                n9 = 7;
+                n8 = 5;
+            } else if (bl10) {
+                n9 = 7;
+                n8 = 2 + n17;
+            } else if (n3 != 0) {
+                n9 = 7;
+                n8 = n2 != 0 ? 4 : 6;
+            } else if (n != 0) {
+                n9 = 7;
+                n8 = 7;
+            } else if (bl9) {
+                n9 = 7;
+                n8 = 16 + remIdx;
             }
         }
-        if (warnLog != null) {
-            log(warnLog);
+        if (string != null) {
+            Menu.log(string);
         }
-        if (regenSound) {
-            if (regenTest) {
+        if (bl8) {
+            Sound.play(Sound.dpfTone(), 2, "reminder");
+        }
+        if (bl7) {
+            if (bl6) {
                 Sound.play(Sound.dpfTone(), 1, "GEM test of the regeneration message");
             } else {
                 Sound.dpf();
             }
         }
-        naviLabel(playerUp && target >= 0);
+        Menu.naviLabel(playerUp && n9 >= 0);
         Settings.save();
-        saveLast();
-        Dtc.service(now);
-        Trip.save(now);
-        Rec.flush(now);   // 1.0.1-beta3a
-        Perf.service(now);
-        if (doPerf == 1) {
+        Menu.saveLast();
+        Dtc.service(l2);
+        Trip.checkStale();
+        Trip.save(l2);
+        Rec.flush(l2);
+        Perf.service(l2);
+        if (n10 == 1) {
             Perf.arm();
-        } else if (doPerf == 2 || (!perfShown && Perf.state() != Perf.OFF && Perf.state() != Perf.NO_ESP)) {
-            // cancelled, or the run screen left (map, idle, other view): stop
-            log("performance: stopped");
+        } else if (n10 == 2 || !bl && Perf.state() != 0 && Perf.state() != 5) {
+            Menu.log("performance: stopped");
             Perf.stop();
         }
-        if (doClear) {
-            log("faults: clearing all (asked on the cluster)");
+        if (bl2) {
+            Trip.reset();
+            Menu.log("trip: statistics reset (MIBDash screen on the MMI)");
+        }
+        if (bl3 && n11 >= 0) {
+            Menu.log("faults: clearing one module: ".concat(String.valueOf(n11)));
+            Dtc.clearModule(n11);
+        } else if (bl3) {
+            Menu.log("faults: clearing all");
             Dtc.clearAll();
-        } else if (doRead) {
+        } else if (bl4) {
             Dtc.read();
         }
-        if (target != TETRIS && target != WARN) {
+        boolean bl15 = Ext.gameActive();
+        if (n9 != 3 && n9 != 7 && !bl15) {
             Game.stop();
         }
-        if (target != BALL && target != WARN) {
+        if (n9 != 8 && n9 != 7 && !bl15) {
             Ball.stop();
         }
-        if (target < 0) {
+        if (n9 < 0) {
             if (playerUp) {
-                stopPlayer("map wanted");
+                Menu.stopPlayer("map wanted");
             }
             return;
         }
-        if (!playerUp && !startPlayer()) {
-            synchronized (M) {
+        if (!playerUp && !Menu.startPlayer()) {
+            Object object2 = M;
+            synchronized (object2) {
                 want = false;
             }
             return;
         }
-        // main screen to main screen, vehicle data page to page: slide
-        if ((target == MAIN || target == ENGINE && arg < Screen.STATS_ASK && sentArg < Screen.STATS_ASK)
-            && sentView == target && arg != sentArg) {
-            int n = target == MAIN ? Screen.MAINS : Screen.carPages();
-            int a = target == MAIN ? arg : Screen.carPos(arg);
-            int sa = target == MAIN ? sentArg : Screen.carPos(sentArg);
-            int dir = a == (sa + 1) % n ? 1 : -1;
+        if ((n9 == 0 || n9 == 1 && n8 < 16 && sentArg < 16) && sentView == n9 && n8 != sentArg) {
+            n7 = n9 == 0 ? 5 : Screen.carPages();
+            n6 = n9 == 0 ? n8 : Screen.carPos(n8);
+            n5 = n9 == 0 ? sentArg : Screen.carPos(sentArg);
+            n4 = n6 == (n5 + 1) % n7 ? 1 : -1;
             try {
-                if (screen.slideStart(target, arg, dir)) {
-                    long t0 = System.currentTimeMillis();
-                    long next = t0;
-                    int frames = 0;
-                    int bytes = 0;
-                    int len;
-                    while ((len = screen.slideNext()) >= 0) {
-                        out.write(screen.out(), 0, len);
+                if (screen.slideStart(n9, n8, n4)) {
+                    long l4;
+                    l = l4 = System.currentTimeMillis();
+                    n3 = 0;
+                    n2 = 0;
+                    while ((n = screen.slideNext()) >= 0) {
+                        out.write(screen.out(), 0, n);
                         out.flush();
-                        frames++;
-                        bytes += len;
-                        // one picture every SLIDE_FRAME_MS, less the work it took
-                        next += SLIDE_FRAME_MS;
-                        long wait = next - System.currentTimeMillis();
-                        if (wait > 0) {
-                            try {
-                                Thread.sleep(wait);
-                            } catch (InterruptedException e) {
-                                // go on
-                            }
+                        ++n3;
+                        n2 += n;
+                        long l5 = (l += 25L) - System.currentTimeMillis();
+                        if (l5 <= 0L) continue;
+                        try {
+                            Thread.sleep(l5);
                         }
+                        catch (InterruptedException interruptedException) {}
                     }
-                    StringBuffer b = new StringBuffer();
-                    b.append(target == MAIN ? "cluster: main screen " : "cluster: vehicle data page ");
-                    b.append(arg + 1).append(" (slide ");
-                    b.append(frames).append(" pictures, ").append(bytes / 1024).append(" KB, ");
-                    b.append(System.currentTimeMillis() - t0).append(" ms)");
-                    log(b.toString());
-                    sentArg = arg;
-                    sentStamp = Settings.version() * 7919 + arg;
+                    StringBuffer stringBuffer = new StringBuffer();
+                    stringBuffer.append(n9 == 0 ? "cluster: main screen " : "cluster: vehicle data page ");
+                    stringBuffer.append(n8 + 1).append(" (slide ");
+                    stringBuffer.append(n3).append(" pictures, ").append(n2 / 1024).append(" KB, ");
+                    stringBuffer.append(System.currentTimeMillis() - l4).append(" ms)");
+                    Menu.log(stringBuffer.toString());
+                    sentArg = n8;
+                    sentStamp = Settings.version() * 7919 + n8;
                     lastSend = System.currentTimeMillis();
                     return;
                 }
-            } catch (Throwable t) {
-                streamFailed(t);
+            }
+            catch (Throwable throwable) {
+                Menu.streamFailed(throwable);
                 return;
             }
         }
-        if (target == TETRIS) {
-            if (Game.running() && driving()) {
-                Game.pause();   // beta3b: no game while the car moves
-                log("game paused: the car moves");
+        if (n9 == 3) {
+            if (Game.running() && Menu.driving()) {
+                Game.pause();
+                Menu.log("game paused: the car moves");
             }
-            Game.tick(now);
+            Game.tick(l2);
         }
-        if (target == BALL) {
-            if (Ball.running() && driving()) {
+        if (n9 == 8) {
+            if (Ball.running() && Menu.driving()) {
                 Ball.pause();
-                log("game paused: the car moves");
+                Menu.log("game paused: the car moves");
             }
-            Ball.tick(now);
+            Ball.tick(l2);
         }
-        boolean viewChange = target != sentView;
-        // what the picture shows: redraw when it moves
-        int stamp = Settings.version() * 7919 + arg * 31;
-        if (target == TETRIS) {
-            stamp += Game.version() + (driving() ? 1 << 20 : 0);
-        } else if (target == BALL) {
-            stamp += Ball.version() + (driving() ? 1 << 20 : 0);
-        } else if (target == ENGINE) {
-            stamp += arg >= Screen.STATS_ASK ? 0 : Obd.packets() + Trip.version() * 13;
-        } else if (target == ERR) {
-            stamp += Dtc.version() * 3 + (Screen.standing() ? 1 : 0);
-        } else if (target == MAIN && arg == Screen.M_ERR) {
-            stamp += Dtc.version() * 3;
-        } else if (target == WARN) {
-            stamp += (arg >= 2 && arg <= 4) || arg == 6 ? (int) ((now / 400L) % 4L) : Obd.packets();   // 1.0.1: waiting dots
-        } else if (target == SET && arg >= 512) {
-            stamp += Obd.espVersion() == null ? 0 : 1;   // 1.0.1: About shows the module once it talks
-        } else if (target == PERF) {
-            stamp += Perf.version() * 3 + Obd.packets();   // the big speed is live
-        } else if (target == MAIN && arg == Screen.M_PERF) {
-            stamp += Perf.version() * 3;
+        n7 = n9 != sentView ? 1 : 0;
+        n6 = Settings.version() * 7919 + n8 * 31;
+        if (n9 == 3) {
+            n6 += Game.version() + (Menu.driving() ? 0x100000 : 0);
+        } else if (n9 == 8) {
+            n6 += Ball.version() + (Menu.driving() ? 0x100000 : 0);
+        } else if (n9 == 1) {
+            n6 += n8 >= 16 ? 0 : Obd.packets() + Trip.version() * 13;
+        } else if (n9 == 5) {
+            n6 += Dtc.version() * 3 + (Screen.standing() ? 1 : 0);
+        } else if (n9 == 0 && n8 == 2) {
+            n6 += Dtc.version() * 3;
+        } else if (n9 == 7) {
+            n6 += n8 >= 2 && n8 <= 4 || n8 == 6 ? (int)(l2 / 400L % 4L) : Obd.packets();
+            n6 += n8 == 7 && WlanProbe.apSsid() != null ? 1 << 20 : 0;   // rc4: set-up window redrawn when the hotspot name is known
+        } else if (n9 == 4 && n8 >= 512) {
+            n6 += (Obd.espVersion() == null ? 0 : 1) + (Obd.espSn() == null ? 0 : 2);
+        } else if (n9 == 6) {
+            n6 += Perf.version() * 3 + Obd.packets();
+        } else if (n9 == 0 && n8 == 1) {
+            n6 += Perf.version() * 3;
         }
-        if (!viewChange && stamp == sentStamp && now - lastSend < HEARTBEAT_MS && now >= lastSend) {
+        if (n7 == 0 && n6 == sentStamp && l2 - lastSend < 1000L && l2 >= lastSend) {
             return;
         }
         try {
-            int len = screen.picture(target, arg, viewChange);
-            out.write(screen.out(), 0, len);
+            n5 = screen.picture(n9, n8, n7 != 0);
+            out.write(screen.out(), 0, n5);
             out.flush();
-        } catch (Throwable t) {
-            streamFailed(t);
+        }
+        catch (Throwable throwable) {
+            Menu.streamFailed(throwable);
             return;
         }
-        if (viewChange || (target != TETRIS && target != BALL && arg != sentArg)) {
-            StringBuffer b = new StringBuffer();
-            b.append("cluster: view ").append(target).append(" arg ").append(arg);
-            log(b.toString());
+        if (n7 != 0 || n9 != 3 && n9 != 8 && n8 != sentArg) {
+            StringBuffer stringBuffer = new StringBuffer();
+            stringBuffer.append("cluster: view ").append(n9).append(" arg ").append(n8);
+            Menu.log(stringBuffer.toString());
         }
-        sentStamp = stamp;
-        sentView = target;
-        sentArg = arg;
-        lastSend = now;
+        sentStamp = n6;
+        sentView = n9;
+        sentArg = n8;
+        lastSend = l2;
     }
 
-    private static void streamFailed(Throwable t) {
-        StringBuffer b = new StringBuffer();
-        b.append("stream to the player failed (").append(String.valueOf(t)).append("), roller back to stock");
-        log(b.toString());
-        synchronized (M) {
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    private static void streamFailed(Throwable throwable) {
+        StringBuffer stringBuffer = new StringBuffer();
+        stringBuffer.append("stream to the player failed (").append(String.valueOf(throwable)).append("), roller back to stock");
+        Menu.log(stringBuffer.toString());
+        Object object = M;
+        synchronized (object) {
             want = false;
         }
-        stopPlayer("player gone");
+        Menu.stopPlayer("player gone");
     }
 
-    /* Time to the next thing the probe thread must do for the menu, in ms. */
     static long nextWakeMs() {
         if (!playerUp) {
             return 250L;
         }
-        if (sentView == TETRIS && Game.running()) {
-            long ms = Game.msToNextTick(System.currentTimeMillis());
-            return ms > 250L ? 250L : ms;
+        if (sentView == 3 && Game.running()) {
+            long l = Game.msToNextTick(System.currentTimeMillis());
+            return l > 250L ? 250L : l;
         }
-        if (sentView == BALL && Ball.running()) {
-            return Ball.FRAME_MS;   // beta4: the ball moves all the time
+        if (sentView == 8 && Ball.running()) {
+            return 60L;
         }
-        if (sentView == ENGINE || sentView == PERF || sentView == WARN) {
-            return 100L; // the ESP32 sends 5 (performance: 10) times a second
+        if (sentView == 1 || sentView == 6 || sentView == 7) {
+            return 100L;
         }
         return 250L;
     }
 
-    /* One player for as long as the menu shows: it reads our TCP stream and
-     * ends by itself, giving the map back, when the stream closes. */
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
     private static boolean startPlayer() {
+        Object object;
         try {
             if (screen == null) {
+                long l = System.currentTimeMillis();
+                Menu.log("cluster menu: loading the pictures");
                 screen = Screen.load();
+                Menu.log(new StringBuffer("cluster menu: pictures loaded in ").append(System.currentTimeMillis() - l).append(" ms").toString());
             }
             if (server == null) {
-                ServerSocket ss = new ServerSocket(PORT, 1, InetAddress.getByName("127.0.0.1"));
-                ss.setSoTimeout(ACCEPT_MS);
-                server = ss;
+                ServerSocket serverSocket = new ServerSocket(19830, 1, InetAddress.getByName("127.0.0.1"));
+                serverSocket.setSoTimeout(8000);
+                server = serverSocket;
             }
-        } catch (Throwable t) {
-            StringBuffer b = new StringBuffer();
-            b.append("menu cannot start: ").append(String.valueOf(t));
-            log(b.toString());
-            Probe.status(b.toString());
+        }
+        catch (Throwable throwable) {
+            StringBuffer stringBuffer = new StringBuffer();
+            stringBuffer.append("menu cannot start: ").append(String.valueOf(throwable));
+            Menu.log(stringBuffer.toString());
+            Probe.status(stringBuffer.toString());
             return false;
         }
-        int code = run("start", null);
-        if (code != 0) {
-            StringBuffer b = new StringBuffer(64);
-            b.append("player did not start, script exit ").append(code)
-                .append(code == 2 ? " (another stream-player runs: phone connected?)" : "")
-                .append(", roller back to stock");
-            log(b.toString());
-            Probe.status(b.toString());
+        Menu.log("cluster menu: starting the player");
+        int n = Menu.run("start", null);
+        if (n != 0) {
+            StringBuffer stringBuffer = new StringBuffer(64);
+            stringBuffer.append("player did not start, script exit ").append(n).append(n == 2 ? " (another stream-player runs: phone connected?)" : "").append(", roller back to stock");
+            Menu.log(stringBuffer.toString());
+            Probe.status(stringBuffer.toString());
             return false;
         }
         try {
-            Socket s = server.accept();
+            object = server.accept();
             try {
-                s.setTcpNoDelay(true);
-            } catch (Throwable t) {
-                // fine without
+                ((Socket)object).setTcpNoDelay(true);
             }
-            OutputStream o = s.getOutputStream();
-            synchronized (M) {
-                conn = s;
-                out = o;
+            catch (Throwable throwable) {
+                // empty catch block
             }
-        } catch (Throwable t) {
-            StringBuffer b = new StringBuffer();
-            b.append("player did not connect: ").append(String.valueOf(t));
-            log(b.toString());
-            Probe.status(b.toString());
-            run("hide", null);
+            OutputStream outputStream = ((Socket)object).getOutputStream();
+            Object object2 = M;
+            synchronized (object2) {
+                conn = (Socket) object;
+                out = outputStream;
+            }
+        }
+        catch (Throwable throwable) {
+            StringBuffer stringBuffer = new StringBuffer();
+            stringBuffer.append("player did not connect: ").append(String.valueOf(throwable));
+            Menu.log(stringBuffer.toString());
+            Probe.status(stringBuffer.toString());
+            Menu.run("hide", null);
             return false;
         }
         playerUp = true;
         sentView = -1;
-        synchronized (M) {
+        object = M;
+        synchronized (object) {
             steps = 0;
         }
-        log("player connected");
+        Menu.log("player connected");
         return true;
     }
 
-    private static void stopPlayer(String why) {
-        closeConn();
+    private static void stopPlayer(String string) {
+        Menu.closeConn();
         playerUp = false;
         sentView = -1;
-        int code = run("hide", null);
-        StringBuffer b = new StringBuffer();
-        b.append("cluster: map (").append(why).append(", script exit ").append(code).append(')');
-        log(b.toString());
+        int n = Menu.run("hide", null);
+        StringBuffer stringBuffer = new StringBuffer();
+        stringBuffer.append("cluster: map (").append(string).append(", script exit ").append(n).append(')');
+        Menu.log(stringBuffer.toString());
     }
 
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
     private static void closeConn() {
-        Socket s;
-        synchronized (M) {
-            s = conn;
+        Socket socket;
+        Object object = M;
+        synchronized (object) {
+            socket = conn;
             conn = null;
             out = null;
         }
-        if (s != null) {
+        if (socket != null) {
             try {
-                s.close();
-            } catch (Throwable t) {
-                // closed anyway
+                socket.close();
+            }
+            catch (Throwable throwable) {
+                // empty catch block
             }
         }
     }
 
-    /* Bundle stop: closing the stream ends the player, which restores the map. */
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
     static void shutdown() {
-        synchronized (M) {
+        Object object = M;
+        synchronized (object) {
             want = false;
             M.notifyAll();
         }
-        closeConn();
+        Menu.closeConn();
         try {
             if (server != null) {
                 server.close();
             }
-        } catch (Throwable t) {
-            // ignore
+        }
+        catch (Throwable throwable) {
+            // empty catch block
         }
     }
 
-    /* beta3b: the car moves (speed known and at least 5 km/h). Unknown speed
-     * (no MIBDash OBD) does not block: then nothing tells it moves. */
     static boolean driving() {
-        int v = Obd.get(Obd.SPD);
-        return v != Integer.MIN_VALUE && v >= 5;
+        int n = Obd.get(5);
+        return n != Integer.MIN_VALUE && n >= 5;
     }
 
-    /* PC simulator only (sim/): stands in for menu.sh; run() is called with
-     * "start" and connects its own viewer. Null on the unit. */
-    static Runnable simPlayer;
-
-    private static int run(String cmd, String arg) {
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     * Enabled aggressive block sorting
+     * Enabled unnecessary exception pruning
+     * Enabled aggressive exception aggregation
+     */
+    private static int run(String string, String string2) {
+        int n;
+        String[] stringArray;
         if (simPlayer != null) {
-            if ("start".equals(cmd)) {
-                simPlayer.run();
-            }
+            if (!"start".equals(string)) return 0;
+            simPlayer.run();
             return 0;
         }
-        String[] argv = arg == null ? new String[] {"/bin/sh", SCRIPT, cmd}
-            : new String[] {"/bin/sh", SCRIPT, cmd, arg};
-        Process p = null;
+        if (string2 == null) {
+            String[] stringArray2 = new String[3];
+            stringArray2[0] = "/bin/sh";
+            stringArray2[1] = SCRIPT;
+            stringArray = stringArray2;
+            stringArray2[2] = string;
+        } else {
+            String[] stringArray3 = new String[4];
+            stringArray3[0] = "/bin/sh";
+            stringArray3[1] = SCRIPT;
+            stringArray3[2] = string;
+            stringArray = stringArray3;
+            stringArray3[3] = string2;
+        }
+        String[] stringArray4 = stringArray;
+        Process process = null;
         try {
-            p = Runtime.getRuntime().exec(argv);
+            process = Runtime.getRuntime().exec(stringArray4);
             try {
-                p.getOutputStream().close();
-            } catch (Throwable t) {
-                // nothing to send anyway
+                process.getOutputStream().close();
             }
-            return p.waitFor();
-        } catch (Throwable t) {
-            StringBuffer b = new StringBuffer();
-            b.append("script ").append(cmd).append(" failed to run: ").append(String.valueOf(t));
-            log(b.toString());
-            Probe.status(b.toString());
-            return 99;
-        } finally {
-            if (p != null) {
-                try {
-                    p.getInputStream().close();
-                } catch (Throwable t) {
-                    // ignore
+            catch (Throwable throwable) {
+                // empty catch block
+            }
+            n = process.waitFor();
+            if (process == null) return n;
+        }
+        catch (Throwable throwable) {
+            try {
+                StringBuffer stringBuffer = new StringBuffer();
+                stringBuffer.append("script ").append(string).append(" failed to run: ").append(String.valueOf(throwable));
+                Menu.log(stringBuffer.toString());
+                Probe.status(stringBuffer.toString());
+                int n2 = 99;
+                return n2;
+            }
+            catch (Throwable throwable2) {
+                throw throwable2;
+            }
+            finally {
+                if (process != null) {
+                    try {
+                        process.getInputStream().close();
+                    }
+                    catch (Throwable throwable3) {}
+                    try {
+                        process.getErrorStream().close();
+                    }
+                    catch (Throwable throwable4) {}
                 }
+            }
+        }
+        try {
+            process.getInputStream().close();
+        }
+        catch (Throwable throwable) {
+            // empty catch block
+        }
+        try {
+            process.getErrorStream().close();
+            return n;
+        }
+        catch (Throwable throwable) {
+            // empty catch block
+        }
+        return n;
+    }
+
+    /*
+     * WARNING - Removed try catching itself - possible behaviour change.
+     */
+    static void log(String string) {
+        FileOutputStream fileOutputStream = null;
+        try {
+            Comparable<File> comparable;
+            File file = new File(LOG);
+            File file2 = file.getParentFile();
+            if (file2 != null) {
+                file2.mkdirs();
+            }
+            if (file.length() >= 65536L) {
+                comparable = new File(LOG.concat(".old"));
+                ((File)comparable).delete();
+                file.renameTo((File)comparable);
+            }
+            fileOutputStream = new FileOutputStream(LOG, true);
+            StringBuffer line = new StringBuffer(string.length() + 16);
+            line.append(System.currentTimeMillis()).append(' ').append(string).append('\n');
+            fileOutputStream.write(line.toString().getBytes());
+        }
+        catch (Throwable throwable) {
+        }
+        finally {
+            if (fileOutputStream != null) {
                 try {
-                    p.getErrorStream().close();
-                } catch (Throwable t) {
-                    // ignore
+                    fileOutputStream.close();
                 }
+                catch (Throwable throwable) {}
             }
         }
     }
 
-    static void log(String line) {
-        FileOutputStream out = null;
-        try {
-            File f = new File(LOG);
-            File dir = f.getParentFile();
-            if (dir != null) {
-                dir.mkdirs();
-            }
-            out = new FileOutputStream(LOG, f.length() < LOG_MAX);
-            StringBuffer b = new StringBuffer(line.length() + 16);
-            b.append(System.currentTimeMillis()).append(' ').append(line).append('\n');
-            out.write(b.toString().getBytes());
-        } catch (Throwable t) {
-            // logging never stops the menu
-        } finally {
-            if (out != null) {
-                try {
-                    out.close();
-                } catch (Throwable t) {
-                    // ignore
-                }
-            }
-        }
+    static {
+        autoChecked = -1L;
+        autoTab = -3;
+        SCRIPT = Root.f("/mnt/persist/mibdash/menu.sh");
+        LOG = Root.f("/tmp/mibdash.log");
+        MUSIC_OFF = Root.f("/mnt/persist/mibdash/music_keys.off");
+        MUSIC_CODES = Root.f("/mnt/persist/mibdash/music_keys.txt");
+        PTT_FOLLOW = new int[]{23, 28};
+        musicPrev = new int[]{5, 49};
+        musicNext = new int[]{18};
+        musicKept = -1;
+        OPEN_HOLD = Root.f("/mnt/persist/mibdash/open_hold");
+        LAST = Root.f("/mnt/persist/mibdash/last.txt");
+        LAST_KEYS = new String[]{"view", "main", "car", "games", "set"};
+        M = new Object();
+        view = 0;
+        lastSaved = "";
+        sentView = -1;
+        clearModule = -1;
+        remIdx = -1;
+        remAsked = -1;
+        remSoundFor = -1;
+        remDue = -1;
     }
 }
+

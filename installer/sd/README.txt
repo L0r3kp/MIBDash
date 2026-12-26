@@ -48,6 +48,11 @@ MMI WI-FI NETWORK (for setting up the MIBDash OBD module)
 GEM > MIBDash > 5. MMI Wi-Fi network - shows the MMI hotspot's name and password
 (on screen only, not in any log). Useful on units without Audi connect (no SIM
 card slot), whose menu does not show them.
+MIBDash keeps the hotspot on by itself: if the MMI Wi-Fi radio is off (as on
+some units without a Wi-Fi menu), MIBDash switches it on - after the MMI start
+and every 2 min until the module connects. It never switches an MMI used as a
+Wi-Fi client (connected to a phone). To stop this: GEM > MIBDash >
+MIBDash_options > W3 (W2 turns it back on).
 
 MIBDash OBD module program: the new version is on this card. After installing:
 GEM > MIBDash > MIBDash_options > 4. Update MIBDash OBD (also while driving).

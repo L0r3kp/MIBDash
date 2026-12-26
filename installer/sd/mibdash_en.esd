@@ -67,6 +67,14 @@ script
     value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_30bitdi.sh"
     label   "8. 3.0 BiTDI engine (twin turbo)"
 
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_dpf_on.sh"
+    label   "9. DPF: fitted (default)"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/car_dpf_off.sh"
+    label   "10. DPF: removed (no DPF page in the cluster)"
+
 ###########################################################################################
 screen MIBDash_options MIBDash
 
@@ -145,6 +153,18 @@ script
 script
     value   sys 1 0x0100 "/mnt/persist/mibdash/gem/dpftone_off.sh"
     label   "19. DPF regeneration start sound - OFF"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/wlanprobe.sh"
+    label   "W1. MMI Wi-Fi: check the hotspot service (read only)"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/wlanon.sh"
+    label   "W2. MMI Wi-Fi: hotspot ON now (and keep it on)"
+
+script
+    value   sys 1 0x0100 "/mnt/persist/mibdash/gem/wlanoff.sh"
+    label   "W3. MMI Wi-Fi: hotspot OFF (MIBDash stops keeping it on)"
 
 ###########################################################################################
 screen MIBDash_uninstall MIBDash
